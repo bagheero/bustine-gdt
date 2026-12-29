@@ -1,0 +1,306 @@
+const $=i=>document.getElementById(i), esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
+const num=n=>Number(n).toLocaleString('it-IT');
+// Formati di carta: [nome, larghezza, altezza]
+const FORMATI=[['Mini USA',41,63],['Mini Chimera',43,65],['Mini Euro',45,68],['Sails of Glory',50,75],['Yucatan',54,80],['North Sea',54,86],['Standard USA',56,87],['USA Chimera',57.5,89],['Euro',59,92],['Space Alert',61,103],['Tarocchi francesi',61,112],['Standard',63.5,88],['7 Wonders',65,100],['Quadrata piccola',70,70],['Lost Cities',70,110],['Tarot grande',70,120],['Quadrata media',80,80],['Dixit',80,120],['Extra Large',88,125]];
+const NOMI=Object.fromEntries(FORMATI.map(([n,x,y])=>[x+'x'+y,n]));
+const formato=(w,h)=>{
+  const a=Math.min(w,h),b=Math.max(w,h); if(!(a>0))return '';
+  const f=FORMATI.map(([,x,y])=>({k:x+'x'+y,dx:x-a,dy:y-b})).filter(f=>f.dx>=-.5&&f.dy>=-.5&&f.dx<=3&&f.dy<=4).sort((p,q)=>Math.abs(p.dx)+Math.abs(p.dy)-Math.abs(q.dx)-Math.abs(q.dy))[0];
+  return f?f.k:a+'x'+b;
+};
+const mm=f=>f.replace('x',' x ').replaceAll('.',',')+' mm', nomeF=f=>(NOMI[f]||'Fuori standard')+' '+mm(f);
+const carta=(f,ok,alt=44)=>{const [w,h]=f.split('x').map(Number);return `<span class="k${ok?' ok':''}" aria-hidden="true" style="width:${w/125*alt+4}px;height:${h/125*alt+4}px"></span>`};
+const chiave=(c,i)=>`${c.w}x${c.h}_${c.nome||''}`.toLowerCase().replace(/[^a-z0-9]+/g,'-').slice(0,80)||'c'+i;
+
+let db=null, io=null, conToken=false, bgg=null, mie={}, uso={}, acq={}, sel=new Set(), pronti=new Set(), aperti=new Set(), giochi=[];
+const LEGGI=['bgg','mie','uso','acquisti','piano'];
+try{const m=localStorage.getItem('bustine-modo');if(m==='g')$('modo-g').checked=true;const p=+localStorage.getItem('bustine-pacco');if(p>0)$('pacco').value=p}catch{}
+const ricorda=(k,v)=>{try{localStorage.setItem(k,v)}catch{}};
+
+/* ---------- salvataggio: una scrittura alla volta ---------- */
+let coda=Promise.resolve();
+const caricato=()=>pronti.size===LEGGI.length;
+const scrivi=fn=>{
+  if(!db||!caricato()){avviso('I dati non sono ancora arrivati: riprova tra un attimo.');return Promise.resolve(false)}
+  const p=coda.then(async()=>{for(let i=0;;i++){try{await fn();return true}catch(e){if(i<3&&(e.code==='unavailable'||e.code==='resource_exhausted')){await new Promise(r=>setTimeout(r,800*(i+1)));continue}
+    avviso(e.code==='quota_exceeded'?'Archivio pieno: elimina qualche acquisto vecchio.':'Modifica non salvata. Controlla la connessione e riprova.');return false}}});
+  coda=p; return p;
+};
+const avviso=t=>{$('avviso').textContent=t||'';$('avviso').hidden=!t};
+
+/* ---------- calcoli ---------- */
+function calcola(){
+  const base=new Map((bgg?.g||[]).map(g=>[String(g.id),{id:String(g.id),nome:g.nome,nota:g.nota||'',carte:g.carte||[],bgg:true}]));
+  for(const [id,m] of Object.entries(mie)){
+    if(m.man)base.set(id,{id,nome:m.nome,nota:'',carte:m.carte||[],man:true});
+    else if(base.has(id))Object.assign(base.get(id),{carte:m.carte||[],mod:true,nota:''});
+  }
+  giochi=[...base.values()].map(g=>{
+    const visti={};
+    g.carte=g.carte.map((c,i)=>{let k=c.k||chiave(c,i);if(visti[k])k+='-'+i;visti[k]=1;
+      const f=formato(c.w,c.h),fatto=uso[g.id]?.c?.[k];return {...c,k,f,fatto:!!fatto,valida:!!f&&c.n>0}});
+    const v=g.carte.filter(c=>c.valida),da=v.filter(c=>!c.fatto);
+    g.stato=!v.length?'no':!da.length?'ok':da.length<v.length?'parte':'da';
+    g.serve=somma([g]); return g;
+  }).sort((a,b)=>a.nome.localeCompare(b.nome,'it'));
+}
+const somma=gs=>{const m={};for(const g of gs)for(const c of g.carte)if(c.valida&&!c.fatto)m[c.f]=(m[c.f]||0)+c.n;return m};
+const scorte=()=>{const m={};for(const a of Object.values(acq))m[a.f]=(m[a.f]||0)+a.n;for(const u of Object.values(uso))for(const c of Object.values(u.c||{}))if(c.n)m[c.f]=(m[c.f]||0)-c.n;return m};
+const bastano=(serve,ho)=>Object.entries(serve).every(([f,n])=>(ho[f]||0)>=n);
+const scelti=()=>giochi.filter(g=>sel.has(g.id));
+const ordina=k=>k.sort((a,b)=>parseFloat(a)-parseFloat(b)||a.localeCompare(b));
+const pacchi=n=>Math.ceil(n/Math.max(1,parseInt($('pacco').value)||100));
+const plur=(n,a,b)=>num(n)+' '+(n===1?a:b);
+
+/* ---------- disegno ---------- */
+function filtrati(){
+  const q=$('cerca').value.trim().toLowerCase(),s=$('filtro').value,f=$('misura').value,ho=scorte();
+  return giochi.filter(g=>(!q||g.nome.toLowerCase().includes(q))&&(!f||g.carte.some(c=>c.f===f))&&(!s||(s==='da'?g.stato==='da'||g.stato==='parte':s==='ora'?(g.stato==='da'||g.stato==='parte')&&bastano(g.serve,ho):g.stato===s)));
+}
+function disegna(){
+  if(!caricato())return;
+  calcola();
+  const attivo=document.activeElement?.id, ho=scorte(), tutto=somma(giochi);
+  const con=giochi.filter(g=>g.stato!=='no'),ok=con.filter(g=>g.stato==='ok').length,tot=Object.values(ho).reduce((a,b)=>a+Math.max(0,b),0);
+  $('riassunto').textContent=giochi.length?`${plur(ok,'gioco imbustato','giochi imbustati')} su ${num(con.length)}. In casa hai ${plur(tot,'bustina','bustine')}.`:'Collega la tua collezione BGG per cominciare.';
+  // menu delle misure
+  const usate=ordina([...new Set(giochi.flatMap(g=>g.carte.filter(c=>c.valida).map(c=>c.f)))]);
+  const vm=$('misura').value;$('misura').innerHTML='<option value="">Tutte le misure</option>'+usate.map(f=>`<option value="${esc(f)}">${esc(nomeF(f))}</option>`).join('');$('misura').value=usate.includes(vm)?vm:'';
+  const tutte=[...usate,...ordina([...new Set([...Object.keys(NOMI),...Object.keys(ho)])].filter(f=>!usate.includes(f)))],va=$('a-f').value;
+  const h=tutte.map(f=>`<option value="${esc(f)}">${esc(nomeF(f))}</option>`).join('');if($('a-f').innerHTML!==h){$('a-f').innerHTML=h;if(tutte.includes(va))$('a-f').value=va}
+  // giochi
+  const lista=filtrati(),mf=$('misura').value;
+  $('conta').textContent=plur(lista.length,'gioco','giochi');
+  $('sel-tutti').hidden=!lista.some(g=>g.stato==='da'||g.stato==='parte');
+  const nm=mf?lista.reduce((t,g)=>t+g.carte.filter(c=>c.f===mf&&c.valida&&!c.fatto).reduce((a,c)=>a+c.n,0),0):0;
+  $('tutta-misura').hidden=!nm;$('tutta-misura').textContent=`Segna come già imbustate tutte le ${num(nm)} carte ${mf?mm(mf):''}`;
+  $('lista').innerHTML=lista.map(g=>{
+    const st=g.stato==='no'?'<span class="dim">Senza dati</span>':g.stato==='ok'?'Imbustato':`${bastano(g.serve,ho)?'Bustine pronte':'<span class="bad">Mancano bustine</span>'}${g.stato==='parte'?'<br><span class="dim">iniziato</span>':''}`;
+    const da=g.carte.filter(c=>c.valida&&!c.fatto),t=g.carte.reduce((a,c)=>a+(c.n||0),0),ap=aperti.has(g.id);
+    return `<div class="g"><div class="t"><label><input type="checkbox" id="sel-${esc(g.id)}" data-sel="${esc(g.id)}" ${sel.has(g.id)?'checked':''} ${da.length?'':'disabled'} aria-label="Metti nel piano: ${esc(g.nome)}"></label>
+      <button id="ap-${esc(g.id)}" data-apri="${esc(g.id)}" aria-expanded="${ap}"><span><b>${esc(g.nome)}</b><span class="sm dim">${t?plur(t,'carta','carte'):'nessuna carta indicata'}</span></span><span class="stato">${st}</span></button></div>
+      ${ap?`<div class="corpo">${g.nota?`<p class="sm bad">${esc(g.nota)}</p>`:''}${g.carte.map(c=>`<div class="c">${c.f?carta(c.f,c.fatto):''}<div><b>${num(c.n||0)}</b> ${esc(c.nome||'Carte')}<br><span class="sm dim">${c.valida?`${esc(c.w)} x ${esc(c.h)} mm, bustine ${esc(NOMI[c.f]||'fuori standard')}: ne hai ${num(ho[c.f]||0)}`:'misura o quantità mancante'}</span></div>${c.valida?`<button id="im-${esc(g.id)}-${esc(c.k)}" data-g="${esc(g.id)}" data-k="${esc(c.k)}" ${c.fatto?'':'class="p"'}>${c.fatto?'Togli':'Imbusta'}</button>`:''}</div>`).join('')}
+      <div class="row">${da.length>1?`<button data-tutto="${esc(g.id)}">Imbusta tutto</button>`:''}<button class="l" data-mod="${esc(g.id)}">${g.carte.length?'Correggi le carte':'Inserisci le carte'}</button>${g.man?'':`<a class="sm" style="color:var(--act)" href="https://boardgamegeek.com/boardgame/${esc(g.id)}">Scheda BGG</a>`}</div></div>`:''}</div>`}).join('')||`<p>${giochi.length?'Nessun gioco con questi filtri.':'Qui compariranno i tuoi giochi. <a href="#importa" style="color:var(--act)">Collega la collezione BGG</a> oppure aggiungine uno a mano.'}</p>`;
+  // piano
+  const sc=scelti().filter(g=>Object.keys(g.serve).length),ps=somma(sc);
+  $('p-misure').innerHTML=ordina(Object.keys(ps)).map(f=>{const n=ps[f],s=Math.max(0,ho[f]||0),m=Math.max(0,n-s);
+    return `<div class="m">${carta(f,!m)}<div><b>${esc(nomeF(f))}</b><br><span class="dim">Servono ${num(n)}, ne hai ${num(s)}</span><div class="barra"><i style="width:${Math.min(100,s/n*100)}%"></i></div></div><div class="n ${m?'bad':''}">${m?num(m):'Ok'}<small>${m?'mancano, '+plur(pacchi(m),'pacchetto','pacchetti'):'bastano'}</small></div></div>`}).join('')||'<p>Spunta i giochi nella sezione Giochi: qui avrai il totale per misura.</p>';
+  $('p-giochi').innerHTML=sc.map(g=>`<div class="c g"><div><b>${esc(g.nome)}</b><br><span class="sm dim">${ordina(Object.keys(g.serve)).map(f=>num(g.serve[f])+' da '+mm(f)).map(esc).join(', ')}</span></div><button data-togli="${esc(g.id)}" aria-label="Togli ${esc(g.nome)}">Togli</button></div>`).join('')||'<p class="dim">Nessun gioco scelto.</p>';
+  $('copia').hidden=$('svuota').hidden=!sc.length;
+  $('barra').hidden=!sc.length||vista!=='giochi';
+  const manca=Object.entries(ps).reduce((a,[f,n])=>a+Math.max(0,n-Math.max(0,ho[f]||0)),0);
+  $('barra-t').textContent=`${plur(sc.length,'gioco scelto','giochi scelti')}: ${manca?`mancano ${plur(manca,'bustina','bustine')}`:'le bustine bastano'}`;
+  // scorte
+  $('s-misure').innerHTML=ordina([...new Set([...Object.keys(ho),...Object.keys(tutto)])]).map(f=>{const s=ho[f]||0,n=tutto[f]||0;
+    return `<div class="m">${carta(f,s>0)}<div><b>${esc(nomeF(f))}</b><br><span class="dim">${n?`Per finire la collezione ne servono ${num(n)}${n>s?`, ne mancano ${num(n-s)}`:''}`:'Nessuna carta da imbustare'}</span></div><div class="n ${s<0?'bad':''}">${num(s)}<small>in casa</small></div><div class="az row"><button class="l" data-conta="${esc(f)}">Correggi il numero</button>${n?`<button class="l" data-vedi="${esc(f)}">Vedi i giochi</button>`:''}</div></div>`}).join('')||'<p class="dim">Ancora niente: registra il primo pacchetto.</p>';
+  $('s-storia').innerHTML=Object.entries(acq).sort((a,b)=>b[1].t-a[1].t).map(([id,a])=>`<div class="c g"><div><b>${a.n>0?'+':''}${num(a.n)}</b> ${esc(nomeF(a.f))}<br><span class="sm dim">${new Date(a.t).toLocaleDateString('it-IT')}${a.nota?', '+esc(a.nota):''}</span></div><button data-elim="${esc(id)}">Elimina</button></div>`).join('')||'<p class="dim">Nessun movimento.</p>';
+  if(bgg&&!$('esito').dataset.nuovo)$('esito').textContent=`Ultimo aggiornamento: ${new Date(bgg.t).toLocaleString('it-IT',{dateStyle:'long',timeStyle:'short'})}, ${plur(bgg.g.length,'gioco','giochi')}.`;
+  if(attivo&&document.activeElement?.id!==attivo)$(attivo)?.focus({preventScroll:true});
+}
+
+/* ---------- azioni ---------- */
+let tt;
+function toast(t,annulla){$('toast').firstElementChild.textContent=t;const b=$('toast').lastElementChild;b.hidden=!annulla;b.onclick=()=>{$('toast').hidden=true;annulla()};$('toast').hidden=false;clearTimeout(tt);tt=setTimeout(()=>$('toast').hidden=true,8000)}
+const copiaUso=id=>structuredClone(uso[id]||{c:{}});
+const salvaUso=(id,u)=>scrivi(()=>Object.keys(u.c).length?db.doc('uso/'+id).set(u):db.doc('uso/'+id).delete());
+const finestra=(html)=>{$('dlg').innerHTML=html;$('dlg').showModal();$('dlg').querySelectorAll('[data-x]').forEach(b=>b.onclick=()=>$('dlg').close())};
+async function imbusta(g,carte,gia){
+  const ho=scorte(),serve=somma([{carte}]);
+  if(!gia&&!bastano(serve,ho)){
+    const righe=Object.entries(serve).filter(([f,n])=>(ho[f]||0)<n);
+    finestra(`<h2>Le bustine non bastano</h2>${righe.map(([f,n])=>`<p>${esc(nomeF(f))}: ne servono ${num(n)}, ne hai ${num(Math.max(0,ho[f]||0))}.</p>`).join('')}<div class="row"><button class="p" id="d-acq">Registra un acquisto</button><button id="d-gia">Erano già imbustate</button><button class="l" data-x>Annulla</button></div>`);
+    $('d-acq').onclick=()=>{$('dlg').close();$('a-f').value=righe[0][0];location.hash='scorte'};
+    $('d-gia').onclick=()=>{$('dlg').close();imbusta(g,carte,true)};
+    return;
+  }
+  const prima=copiaUso(g.id),u=copiaUso(g.id);u.nome=g.nome;
+  for(const c of carte)u.c[c.k]={f:c.f,q:c.n,n:gia?0:c.n,t:Date.now()};
+  if(await salvaUso(g.id,u)){
+    const resti=Object.entries(serve).map(([f,n])=>`${num((ho[f]||0)-n)} da ${mm(f)}`).join(', ');
+    toast(gia?`${g.nome}: segnate come già imbustate, scorte invariate.`:`${g.nome} imbustato. Ti restano ${resti}.`,()=>salvaUso(g.id,prima));
+  }
+}
+async function togli(g,k){
+  const prima=copiaUso(g.id),u=copiaUso(g.id),n=u.c[k]?.n||0;delete u.c[k];
+  if(await salvaUso(g.id,u))toast(n?`${plur(n,'bustina torna','bustine tornano')} nelle scorte.`:'Segno tolto, scorte invariate.',()=>salvaUso(g.id,prima));
+}
+const salvaSel=()=>{disegna();const ids=[...sel];return scrivi(()=>db.doc('piano/scelti').set({ids}))};
+let tSel;const selDopo=()=>{disegna();clearTimeout(tSel);tSel=setTimeout(()=>{tSel=null;salvaSel()},500)};
+
+function modifica(g){
+  const riga=c=>`<div class="r" data-k="${esc(c.k||'')}"><label class="nome">Tipo di carte<input class="i-nome" maxlength="80" value="${esc(c.nome||'')}"></label><label>Quante<input class="i-n" type="number" inputmode="numeric" min="1" value="${esc(c.n||'')}"></label><label>Largh. mm<input class="i-w" type="number" inputmode="decimal" step="0.1" min="1" value="${esc(c.w||'')}"></label><label>Alt. mm<input class="i-h" type="number" inputmode="decimal" step="0.1" min="1" value="${esc(c.h||'')}"></label><button type="button" class="via" aria-label="Elimina riga">X</button></div>`;
+  finestra(`<h2>${g?esc(g.nome):'Nuovo gioco'}</h2>${g&&!g.man?'':`<label>Nome<input id="d-nome" maxlength="120" value="${esc(g?.nome||'')}"></label>`}<div id="d-righe">${(g?.carte.length?g.carte:[{}]).map(riga).join('')}</div><button id="d-piu">Aggiungi un tipo di carte</button><p id="d-err" class="bad" role="alert"></p><div class="row"><button class="p" id="d-ok">Salva</button>${g?.mod?'<button id="d-bgg">Torna ai dati BGG</button>':''}${g?.man?'<button id="d-del">Elimina il gioco</button>':''}<button class="l" data-x>Annulla</button></div>`);
+  $('d-piu').onclick=()=>$('d-righe').insertAdjacentHTML('beforeend',riga({}));
+  $('d-righe').onclick=e=>{if(e.target.matches('.via'))e.target.closest('.r').remove()};
+  const canc=()=>{const v=mie[g.id];$('dlg').close();scrivi(()=>db.doc('mie/'+g.id).delete()).then(r=>r&&toast('Fatto.',()=>scrivi(()=>db.doc('mie/'+g.id).set(structuredClone(v)))))};
+  if($('d-bgg'))$('d-bgg').onclick=canc;if($('d-del'))$('d-del').onclick=canc;
+  $('d-ok').onclick=async()=>{
+    const id=g?.id||'m'+Date.now().toString(36),nome=g&&!g.man?g.nome:$('d-nome').value.trim();
+    const carte=[...$('d-righe').children].map((r,i)=>{const v=c=>parseFloat(r.querySelector(c).value)||0,c={nome:r.querySelector('.i-nome').value.trim(),n:Math.round(v('.i-n')),w:v('.i-w'),h:v('.i-h')};return {...c,k:r.dataset.k||chiave(c,i)+'-'+Date.now().toString(36)+i}});
+    if(!nome)return $('d-err').textContent='Scrivi il nome del gioco.';
+    if(carte.some(c=>!(c.n>0&&c.w>0&&c.h>0)))return $('d-err').textContent='Ogni riga vuole quantità, larghezza e altezza.';
+    $('dlg').close();aperti.add(id);
+    if(await scrivi(()=>db.doc('mie/'+id).set({nome,carte,man:!g||!!g.man})))toast('Carte salvate.');
+  };
+}
+
+$('lista').onclick=e=>{
+  const b=e.target.closest('button');if(!b)return;const d=b.dataset,g=giochi.find(x=>x.id===(d.apri||d.g||d.tutto||d.mod));if(!g)return;
+  const gia=$('modo-g').checked;
+  if(d.apri){aperti.has(g.id)?aperti.delete(g.id):aperti.add(g.id);disegna()}
+  else if(d.mod)modifica(g);
+  else if(d.tutto)imbusta(g,g.carte.filter(c=>c.valida&&!c.fatto),gia);
+  else{const c=g.carte.find(c=>c.k===d.k);c.fatto?togli(g,c.k):imbusta(g,[c],gia)}
+};
+$('lista').onchange=e=>{const id=e.target.dataset.sel;if(!id)return;e.target.checked?sel.add(id):sel.delete(id);selDopo()};
+$('sel-tutti').onclick=()=>{filtrati().forEach(g=>{if(g.stato==='da'||g.stato==='parte')sel.add(g.id)});selDopo()};
+$('nuovo').onclick=()=>modifica(null);
+$('tutta-misura').onclick=()=>{
+  const f=$('misura').value,gs=filtrati().map(g=>[g,g.carte.filter(c=>c.f===f&&c.valida&&!c.fatto)]).filter(x=>x[1].length);
+  finestra(`<h2>Segnare tutte le carte ${esc(mm(f))}?</h2><p>${plur(gs.length,'gioco','giochi')}. Le scorte non cambiano.</p><div class="row"><button class="p" id="d-si">Segna tutte</button><button class="l" data-x>Annulla</button></div>`);
+  $('d-si').onclick=async()=>{$('dlg').close();const prima=gs.map(([g])=>[g.id,copiaUso(g.id)]);let fatti=0;
+    for(const [g,cs] of gs){const u=copiaUso(g.id);u.nome=g.nome;for(const c of cs)u.c[c.k]={f:c.f,q:c.n,n:0,t:Date.now()};if(!await salvaUso(g.id,u))break;fatti++}
+    toast(`${plur(fatti,'gioco aggiornato','giochi aggiornati')}.`,async()=>{for(const [id,u] of prima.slice(0,fatti))await salvaUso(id,u)})};
+};
+for(const i of ['cerca','filtro','misura'])$(i).addEventListener('input',disegna);
+$('pacco').oninput=()=>{ricorda('bustine-pacco',$('pacco').value);disegna()};
+for(const i of ['modo-s','modo-g'])$(i).onchange=e=>ricorda('bustine-modo',e.target.value);
+$('p-giochi').onclick=e=>{const id=e.target.dataset.togli;if(id){sel.delete(id);selDopo()}};
+$('svuota').onclick=()=>{const v=[...sel];sel.clear();selDopo();toast('Selezione svuotata.',()=>{sel=new Set(v);selDopo()})};
+$('copia').onclick=async()=>{const ho=scorte(),ps=somma(scelti()),r=ordina(Object.keys(ps)).map(f=>[f,ps[f]-Math.max(0,ho[f]||0)]).filter(x=>x[1]>0).map(([f,n])=>`${nomeF(f)}: ${n} bustine (${plur(pacchi(n),'pacchetto','pacchetti')} da ${parseInt($('pacco').value)||100})`);
+  try{await navigator.clipboard.writeText(r.join('\n')||'Non manca niente');toast(r.length?'Lista copiata.':'Non ti manca niente.')}catch{finestra(`<h2>Lista della spesa</h2><textarea rows="8" readonly>${esc(r.join('\n'))}</textarea><button data-x>Chiudi</button>`)}};
+$('acquisto').onsubmit=async e=>{e.preventDefault();const f=$('a-f').value,n=parseInt($('a-p').value)*parseInt($('a-n').value);if(!f||!(n>0))return;
+  const r=db?.collection('acquisti').doc();
+  if(await scrivi(()=>r.set({f,n,t:Date.now(),nota:$('a-t').value.trim()}))){$('a-p').value=1;$('a-t').value='';toast(`Aggiunte ${num(n)} bustine ${mm(f)}.`,()=>scrivi(()=>r.delete()))}};
+$('s-storia').onclick=async e=>{const id=e.target.dataset.elim;if(!id)return;const v=structuredClone(acq[id]);if(await scrivi(()=>db.doc('acquisti/'+id).delete()))toast('Movimento eliminato.',()=>scrivi(()=>db.doc('acquisti/'+id).set(v)))};
+$('s-misure').onclick=e=>{const {conta,vedi}=e.target.dataset;
+  if(vedi){$('misura').value=vedi;$('filtro').value='da';$('cerca').value='';location.hash='giochi';disegna()}
+  if(conta){const s=scorte()[conta]||0;finestra(`<h2>${esc(nomeF(conta))}</h2><label>Quante ne hai davvero?<input id="d-q" type="number" inputmode="numeric" min="0" value="${Math.max(0,s)}"></label><div class="row"><button class="p" id="d-ok">Salva</button><button class="l" data-x>Annulla</button></div>`);
+    $('d-ok').onclick=async()=>{const q=parseInt($('d-q').value);if(!(q>=0))return;$('dlg').close();const d=q-(scorte()[conta]||0);if(!d)return;const r=db?.collection('acquisti').doc();if(await scrivi(()=>r.set({f:conta,n:d,t:Date.now(),nota:'correzione a mano'})))toast('Scorta corretta.',()=>scrivi(()=>r.delete()))}}};
+
+/* ---------- importazione ---------- */
+async function importa(testo){
+  let d;const err=t=>{$('esito').dataset.nuovo=1;$('esito').innerHTML=`<p class="bad">${esc(t)}</p>`};
+  try{d=JSON.parse(testo)}catch{return err('Testo non riconosciuto. Copialo di nuovo dal pulsante su BGG, senza tagliarlo.')}
+  if(d?.tipo!=='bustine-bgg'||!Array.isArray(d.g)||!d.g.length)return err('Questi non sono i dati del pulsante Bustine.');
+  const g=d.g.filter(x=>/^\d+$/.test(x?.id)&&x.nome).map(x=>({id:String(x.id),nome:String(x.nome).slice(0,200),nota:String(x.nota||'').slice(0,200),carte:(Array.isArray(x.carte)?x.carte:[]).slice(0,60).map(c=>({nome:String(c.nome||'').slice(0,120),n:+c.n||0,w:+c.w||0,h:+c.h||0}))}));
+  if(!g.length)return err('Nessun gioco valido nei dati.');
+  // un errore di rete su BGG non deve cancellare misure già note
+  const vecchi=new Map((bgg?.g||[]).map(x=>[x.id,x])),persi=new Set((d.errori||[]).map(String));
+  for(const x of g)if(persi.has(x.id)&&vecchi.has(x.id))x.carte=vecchi.get(x.id).carte;
+  const ids=new Set(g.map(x=>x.id)),nuovi=g.filter(x=>!vecchi.has(x.id)),via=[...vecchi.values()].filter(x=>!ids.has(x.id)),primo=!bgg;
+  try{await api('POST','/api/importa',{g});await db.ricarica()}catch(e){return err(e.message)}
+  $('incolla').value='';$('esito').dataset.nuovo=1;
+  const el=a=>a.map(x=>esc(x.nome)).join(', ');
+  $('esito').innerHTML=`<p><b>Collezione aggiornata: ${plur(g.length,'gioco','giochi')}.</b></p>${primo?'':`<p>Aggiunti: ${el(nuovi)||'nessuno'}.</p><p>Tolti: ${el(via)||'nessuno'}.</p>`}${persi.size?`<p class="bad">${plur(persi.size,'gioco non letto','giochi non letti')} da BGG: ripremi il pulsante più tardi.</p>`:''}<p><a href="#giochi" style="color:var(--act)">Vai ai giochi</a></p>`;
+}
+$('incolla').oninput=()=>{const t=$('incolla').value.trim();if(t)importa(t)};
+
+/* ---------- navigazione e avvio ---------- */
+let vista='giochi';
+function mostra(){
+  const h=location.hash.slice(1);vista=['giochi','piano','scorte','importa','account'].includes(h)?h:(caricato()&&!giochi.length&&!h?'importa':'giochi');
+  for(const v of ['giochi','piano','scorte','importa','account'])$('s-'+v).hidden=v!==vista;
+  document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+vista?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
+  disegna();
+}
+
+/* ---------- server ---------- */
+async function api(metodo,via,dati){
+  let r;try{r=await fetch(via,{method:metodo,headers:dati?{'content-type':'application/json'}:{},body:dati?JSON.stringify(dati):undefined,credentials:'same-origin'})}
+  catch{throw Object.assign(new Error('Nessuna connessione. Riprova.'),{code:'unavailable'})}
+  const d=await r.json().catch(()=>({}));
+  if(r.ok)return d;
+  if(d.codice==='accesso'&&io){location.reload()}
+  throw Object.assign(new Error(d.errore||'Qualcosa non ha funzionato. Riprova.'),{codice:d.codice,code:d.codice==='pieno'?'quota_exceeded':r.status>=500?'unavailable':'errore'});
+}
+// La password resta nel browser: al server va solo una chiave derivata.
+async function deriva(nome,pass){
+  const t=new TextEncoder(),k=await crypto.subtle.importKey('raw',t.encode(pass.normalize('NFKC')),'PBKDF2',false,['deriveBits']);
+  const b=await crypto.subtle.deriveBits({name:'PBKDF2',hash:'SHA-256',salt:t.encode('bustine-giochi|'+nome.trim().toLowerCase()),iterations:600000},k,256);
+  return [...new Uint8Array(b)].map(x=>x.toString(16).padStart(2,'0')).join('');
+}
+const debole=(p,q)=>p.length<10?'La password vuole almeno 10 caratteri.':p!==q?'Le due password non coincidono.':'';
+
+function archivio(){
+  let d={},scritture=0,letto=0;
+  const applica=()=>{
+    const gruppo=c=>Object.fromEntries(Object.entries(d).filter(([p])=>p.startsWith(c+'/')).map(([p,v])=>[p.slice(c.length+1),v]));
+    bgg=d['bgg/collezione']||null;mie=gruppo('mie');uso=gruppo('uso');acq=gruppo('acquisti');if(!tSel)sel=new Set(d['piano/scelti']?.ids||[]);
+    disegna();
+  };
+  const doc=p=>({
+    set:async v=>{scritture++;try{await api('PUT','/api/documento?p='+encodeURIComponent(p),v);d[p]=structuredClone(v)}finally{scritture--}applica()},
+    delete:async()=>{scritture++;try{await api('DELETE','/api/documento?p='+encodeURIComponent(p));delete d[p]}finally{scritture--}applica()},
+  });
+  return {doc,collection:c=>({doc:id=>doc(c+'/'+(id||crypto.randomUUID()))}),
+    async ricarica(){await coda;const r=(await api('GET','/api/dati')).documenti;if(scritture)return;d=r;letto=Date.now();LEGGI.forEach(x=>pronti.add(x));applica()},
+    vecchio:()=>Date.now()-letto>20000};
+}
+document.addEventListener('visibilitychange',()=>{if(!document.hidden&&db?.vecchio()&&!$('dlg').open)db.ricarica().catch(()=>{})});
+
+/* ---------- aggiornamento da BGG ---------- */
+let inCorso=false;
+async function aggiorna(da_solo){
+  if(inCorso||!conToken||!io.bgg)return;
+  inCorso=true;$('b-aggiorna').disabled=true;const stato=t=>$('b-stato').textContent=t,pausa=ms=>new Promise(r=>setTimeout(r,ms));
+  try{
+    stato('Leggo la collezione...');let c;
+    for(let i=0;i<20;i++){c=await api('POST','/api/bgg/collezione',{});if(!c.attendi)break;stato('BGG sta preparando la collezione...');await pausa(5000)}
+    if(c.attendi)throw new Error('BGG non ha risposto in tempo. Riprova tra qualche minuto.');
+    await db.ricarica();
+    const salta=[];let m;
+    do{m=await api('POST','/api/bgg/misure',{salta});salta.push(...m.falliti);if(m.mancano&&!m.bloccato){stato(`Leggo le bustine: mancano ${plur(m.mancano,'gioco','giochi')}`);await pausa(1000)}}while(m.mancano&&!m.bloccato);
+    await db.ricarica();stato('');
+    const el=a=>a.map(esc).join(', ')||'nessuno';
+    if(!da_solo||c.aggiunti.length||c.tolti.length){$('esito').dataset.nuovo=1;
+      $('esito').innerHTML=`<p><b>Collezione aggiornata: ${plur(c.totale,'gioco','giochi')}.</b></p>${c.primo?'':`<p>Aggiunti: ${el(c.aggiunti)}.</p><p>Tolti: ${el(c.tolti)}.</p>`}`}
+    if(m.bloccato){$('esito').dataset.nuovo=1;$('esito').insertAdjacentHTML('beforeend','<p class="bad">BGG non lascia leggere le bustine dal sito. Per i giochi senza dati usa il copia e incolla qui sotto.</p>')}
+    else if(salta.length){$('esito').dataset.nuovo=1;$('esito').insertAdjacentHTML('beforeend',`<p class="bad">${plur(salta.length,'gioco non letto','giochi non letti')}: riprova più tardi.</p>`)}
+  }catch(e){stato(e.message)}
+  inCorso=false;$('b-aggiorna').disabled=false;
+}
+$('b-aggiorna').onclick=()=>io.bgg?aggiorna():$('b-nome').focus();
+$('f-bgg').onsubmit=async e=>{e.preventDefault();const bggN=$('b-nome').value.trim();try{await api('PUT','/api/bgg',{bgg:bggN});io.bgg=bggN;toast('Nome utente BGG salvato.');aggiorna()}catch(x){$('b-stato').textContent=x.message}};
+
+/* ---------- account ---------- */
+$('esci').onclick=async()=>{try{await api('POST','/api/esci',{})}catch{}location.hash='';location.reload()};
+$('f-pass').onsubmit=async e=>{e.preventDefault();const m=t=>$('p-err').textContent=t,er=debole($('p-n1').value,$('p-n2').value);if(er)return m(er);m('Un attimo...');
+  try{await api('POST','/api/password',{attuale:await deriva(io.nome,$('p-att').value),nuova:await deriva(io.nome,$('p-n1').value)});e.target.reset();if(io.provvisoria)return location.reload();m('Password cambiata. Gli altri dispositivi dovranno rientrare.')}catch(x){m(x.message)}};
+const provvisoria=()=>{const a='abcdefghjkmnpqrstuvwxyz23456789';let s='';while(s.length<14){const x=crypto.getRandomValues(new Uint8Array(1))[0];if(x<a.length*8)s+=a[x%a.length]}return s};
+const consegna=(nome,p)=>finestra(`<h2>Account ${esc(nome)}</h2><p>Password provvisoria, visibile solo adesso:</p><input readonly value="${esc(p)}" aria-label="Password provvisoria"><p class="dim">Passala alla persona: al primo accesso ne sceglierà una sua.</p><button class="p" data-x>Fatto</button>`);
+async function utenti(){
+  const {utenti:l}=await api('GET','/api/utenti');
+  $('utenti').innerHTML=l.map(x=>`<div class="c g"><div><b>${esc(x.nome)}</b><br><span class="sm dim">${x.admin?'amministratore':x.provvisoria?'da attivare':'attivo'}${x.bgg?', BGG: '+esc(x.bgg):''}</span></div>${x.nome===io.nome?'':`<div class="row" style="flex:none"><button data-reset="${esc(x.nome)}">Nuova password</button><button data-via="${esc(x.nome)}">Elimina</button></div>`}</div>`).join('');
+}
+$('f-nuovo').onsubmit=async e=>{e.preventDefault();const nome=$('n-nome').value.trim().toLowerCase(),p=provvisoria();$('n-err').textContent='';
+  try{await api('POST','/api/utenti',{nome,chiave:await deriva(nome,p)});e.target.reset();consegna(nome,p);utenti()}catch(x){$('n-err').textContent=x.message}};
+$('utenti').onclick=e=>{const {reset,via}=e.target.dataset,nome=reset||via;if(!nome)return;
+  finestra(`<h2>${reset?'Nuova password per':'Eliminare'} ${esc(nome)}?</h2><p>${reset?'La password attuale smette di funzionare subito.':'Si cancellano anche i suoi giochi e le sue scorte. Non si può annullare.'}</p><div class="row"><button class="p" id="d-si">${reset?'Crea password':'Elimina'}</button><button class="l" data-x>Annulla</button></div>`);
+  $('d-si').onclick=async()=>{$('dlg').close();try{if(reset){const p=provvisoria();await api('PUT','/api/utenti',{nome,chiave:await deriva(nome,p)});consegna(nome,p)}else await api('DELETE','/api/utenti',{nome});utenti()}catch(x){$('n-err').textContent=x.message}}};
+
+/* ---------- ingresso e avvio ---------- */
+// Se nel sito c'è il logo ufficiale (public/powered-by-bgg.png) sostituisce il testo.
+{const img=new Image();img.alt='Powered by BGG';img.onload=()=>document.querySelectorAll('.bgg a').forEach(a=>a.replaceChildren(img.cloneNode()));img.src='/powered-by-bgg.png'}
+(async()=>{
+  let st;try{st=await api('GET','/api/stato')}catch(e){$('ingresso').hidden=false;$('i-err').textContent=e.message;return}
+  if(!st.utente){
+    $('ingresso').hidden=false;
+    if(st.primo){$('i-titolo').textContent='Crea il tuo account';$('i-ok').textContent='Crea account';$('i-codice-l').hidden=$('i-pass2-l').hidden=false;$('i-pass').autocomplete='new-password';
+      if(!st.codice)$('i-err').textContent='Prima imposta il segreto CODICE_SETUP su Cloudflare, poi ricarica.'}
+    $('f-ingresso').onsubmit=async e=>{e.preventDefault();const m=t=>$('i-err').textContent=t,nome=$('i-nome').value.trim().toLowerCase(),p=$('i-pass').value;
+      if(st.primo){const er=debole(p,$('i-pass2').value);if(er)return m(er)}
+      m('');$('i-ok').disabled=true;
+      try{const chiave=await deriva(nome,p);await api('POST',st.primo?'/api/primo':'/api/entra',{nome,chiave,codice:$('i-codice').value.trim()});location.reload()}catch(x){m(x.message);$('i-ok').disabled=false}};
+    return;
+  }
+  io=st.utente;conToken=st.token;
+  $('testata').hidden=$('corpo').hidden=false;$('c-nome').textContent=$('p-utente').value=io.nome;$('b-nome').value=io.bgg;
+  $('b-aggiorna').hidden=!conToken;$('b-token').hidden=conToken;
+  if(io.provvisoria){vista='account';for(const v of ['giochi','piano','scorte','importa'])$('s-'+v).hidden=true;$('s-account').hidden=false;document.querySelector('nav').hidden=true;$('riassunto').textContent='Scegli una password tua per continuare.';return}
+  $('amministra').hidden=!io.admin;if(io.admin)utenti().catch(()=>{});
+  addEventListener('hashchange',()=>{mostra();scrollTo(0,0)});
+  db=archivio();
+  try{await db.ricarica();calcola();mostra()}catch(e){return avviso(e.message)}
+  if(!bgg||Date.now()-bgg.t>864e5)aggiorna(true); // una volta al giorno, da solo
+})();
