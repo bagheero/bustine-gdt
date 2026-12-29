@@ -12,7 +12,7 @@ Sito personale per contare le bustine dei giochi da tavolo: collezione letta da 
 Ogni push su `main` aggiorna il sito.
 
 ## Logo BGG
-BGG chiede il logo "Powered by BGG" sulle app pubbliche. Scaricalo da BGG e salvalo come `public/powered-by-bgg.png`: prende il posto del testo.
+BGG chiede il logo "Powered by BGG" con il link sulle app pubbliche: è in `public/powered-by-bgg.png`. Non toglierlo.
 
 ## Struttura
 - `src/index.js`: server, account e lettura da BGG

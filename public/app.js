@@ -280,8 +280,6 @@ $('utenti').onclick=e=>{const {reset,via}=e.target.dataset,nome=reset||via;if(!n
   $('d-si').onclick=async()=>{$('dlg').close();try{if(reset){const p=provvisoria();await api('PUT','/api/utenti',{nome,chiave:await deriva(nome,p)});consegna(nome,p)}else await api('DELETE','/api/utenti',{nome});utenti()}catch(x){$('n-err').textContent=x.message}}};
 
 /* ---------- ingresso e avvio ---------- */
-// Se nel sito c'è il logo ufficiale (public/powered-by-bgg.png) sostituisce il testo.
-{const img=new Image();img.alt='Powered by BGG';img.onload=()=>document.querySelectorAll('.bgg a').forEach(a=>a.replaceChildren(img.cloneNode()));img.src='/powered-by-bgg.png'}
 (async()=>{
   let st;try{st=await api('GET','/api/stato')}catch(e){$('ingresso').hidden=false;$('i-err').textContent=e.message;return}
   if(!st.utente){
