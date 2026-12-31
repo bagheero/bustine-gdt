@@ -1,3 +1,4 @@
+import {riempi} from './riempi.js';
 import {risolvi} from './edizioni.js';
 import {leggiCollezione,testoDi} from './leggi-file.js';
 const $=i=>document.getElementById(i), esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
@@ -66,6 +67,40 @@ const norma=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().r
 const doppioni=()=>{const m=new Map(giochi.filter(g=>!g.man).map(g=>[norma(g.nome),g]));return giochi.filter(g=>g.man&&norma(g.nome)&&m.has(norma(g.nome))).map(g=>[g,m.get(norma(g.nome))])};
 const plur=(n,a,b)=>num(n)+' '+(n===1?a:b);
 
+/* ---------- riempi il pacchetto ---------- */
+let mSel=new Set(), mDa=null;
+const mancanti=(g,f)=>g.carte.filter(c=>c.f===f&&c.valida&&!c.fatto);
+const quante=(g,f)=>mancanti(g,f).reduce((a,c)=>a+c.n,0);
+const simili=(g,f)=>giochi.filter(x=>x.id!==g.id&&quante(x,f)).length;
+const intero=(id,min)=>Math.max(min,parseInt($(id).value)||0);
+function conto(){
+  const f=$('m-f').value,voci=giochi.map(g=>({g,id:g.id,n:quante(g,f)})).filter(v=>v.n).sort((a,b)=>(b.id===mDa)-(a.id===mDa)||b.n-a.n||a.g.nome.localeCompare(b.g.nome,'it'));
+  const casa=Math.max(0,scorte()[f]||0),nuove=intero('m-p',0)*intero('m-n',1),presi=voci.filter(v=>mSel.has(v.id)),usate=presi.reduce((a,v)=>a+v.n,0);
+  return {f,voci,presi,usate,casa,nuove,posti:casa+nuove,resto:casa+nuove-usate};
+}
+function apriMisura(f,da){
+  mDa=da||null;mSel=new Set(da?[da]:[]);$('m-f').value=f;$('m-n').value=$('pacco').value;
+  const serve=da?quante(giochi.find(g=>g.id===da),f):0,casa=Math.max(0,scorte()[f]||0);
+  $('m-p').value=serve?Math.ceil(Math.max(0,serve-casa)/intero('m-n',1)):casa?0:1;
+  if(location.hash==='#misure')disegna();else location.hash='misure';
+}
+function disegnaMisure(usate){
+  const v=$('m-f').value,h=usate.map(f=>`<option value="${esc(f)}">${esc(nomeF(f))}</option>`).join('');
+  if($('m-f').innerHTML!==h){$('m-f').innerHTML=h;if(usate.includes(v))$('m-f').value=v}
+  const c=conto(),{f}=c,da=mDa&&giochi.find(g=>g.id===mDa);
+  for(const id of [...mSel])if(!c.voci.some(x=>x.id===id))mSel.delete(id);
+  $('m-da').textContent=!f?'Qui vedrai quali giochi usano le stesse bustine, appena avrai importato la collezione.':da&&c.voci.some(x=>x.id===mDa)?`Parti da ${da.nome}: spunta gli altri giochi da fare con le stesse bustine.`:'Scegli una misura e spunta i giochi da imbustare con lo stesso acquisto.';
+  const p=c.posti?Math.min(100,c.usate/c.posti*100):c.usate?100:0,altri=Math.ceil(-c.resto/intero('m-n',1));
+  $('m-conto').innerHTML=`<b class="gr ${c.resto<0?'bad':''}">${c.resto<0?c.resto===-1?'Manca 1 bustina':`Mancano ${num(-c.resto)} bustine`:c.usate?(c.resto?c.resto===1?'Avanza 1 bustina':`Avanzano ${num(c.resto)} bustine`:'Nessun avanzo'):plur(c.posti,'bustina disponibile','bustine disponibili')}</b><div class="barra"><i class="${c.resto<0?'troppo':''}" style="width:${p}%"></i></div><span class="dim">${plur(c.presi.length,'gioco','giochi')}, ${num(c.usate)} carte su ${num(c.posti)} bustine (${num(c.casa)} in casa, ${num(c.nuove)} da comprare)</span>${c.resto<0?`<br><button id="m-piu" style="margin-top:10px">Aggiungi ${plur(altri,'pacchetto','pacchetti')}</button>`:''}`;
+  if($('m-piu'))$('m-piu').onclick=()=>{$('m-p').value=intero('m-p',0)+altri;disegna()};
+  $('m-lista').innerHTML=c.voci.map(x=>{const su=mSel.has(x.id),ci=x.n<=c.resto,altre=ordina(Object.keys(x.g.serve).filter(k=>k!==f));
+    return `<div class="c g"><label><input type="checkbox" id="mi-${esc(x.id)}" data-mis="${esc(x.id)}" ${su?'checked':''}><span style="flex:1"><b>${esc(x.g.nome)}</b><br><span class="sm dim">${su?'scelto':ci?'<b style="color:var(--ink)">ci sta</b>':c.resto>0?`ne mancherebbero ${num(x.n-c.resto)}`:'non ci sta'}${altre.length?`, servono anche ${altre.map(k=>num(x.g.serve[k])+' da '+esc(mm(k))).join(', ')}`:''}</span></span><span class="q">${num(x.n)}</span></label></div>`}).join('')||(f?'<p>Nessun gioco da imbustare con questa misura.</p>':'');
+  $('m-riempi').disabled=!c.voci.some(x=>!mSel.has(x.id)&&x.n<=c.resto);
+  $('m-vuota').hidden=!mSel.size;$('m-piano').hidden=!c.presi.length;$('m-acquisto').hidden=!c.nuove;$('m-imbusta').hidden=!c.presi.length||c.usate>c.casa;
+  const fatti=giochi.filter(g=>g.carte.some(k=>k.f===f&&k.fatto)&&!quante(g,f)),dubbi=giochi.filter(g=>g.stato==='scegli'&&g.e.base.some(s=>s.carte.some(k=>formato(k.w,k.h)===f)));
+  $('m-altri').innerHTML=`${dubbi.length?`<p style="margin-top:18px"><b>Forse anche:</b> ${dubbi.map(g=>esc(g.nome)).join(', ')}. Prima scegli l’edizione.</p>`:''}${fatti.length?`<p class="dim" style="margin-top:12px">Già imbustati con questa misura: ${fatti.map(g=>esc(g.nome)).join(', ')}.</p>`:''}`;
+}
+
 /* ---------- edizioni ---------- */
 const nomeSet=(s,base)=>s.nome||(base.length>1?`Edizione ${base.indexOf(s)+1}, senza nome su BGG`:'Edizione unica');
 const testoEd=e=>e?[e.nome,e.lingua,e.editore,e.anno].filter(Boolean).join(', '):'';
@@ -127,20 +162,21 @@ function disegna(){
     const da=g.carte.filter(c=>c.valida&&!c.fatto),t=g.carte.reduce((a,c)=>a+(c.n||0),0),ap=aperti.has(g.id);
     return `<div class="g"><div class="t"><label><input type="checkbox" id="sel-${esc(g.id)}" data-sel="${esc(g.id)}" ${sel.has(g.id)?'checked':''} ${da.length?'':'disabled'} aria-label="Metti nel piano: ${esc(g.nome)}"></label>
       <button id="ap-${esc(g.id)}" data-apri="${esc(g.id)}" aria-expanded="${ap}"><span><b>${esc(g.nome)}</b><span class="sm dim">${t?plur(t,'carta','carte'):g.stato==='scegli'?plur(g.e.base.length,'edizione','edizioni')+' su BGG':'nessuna carta indicata'}</span></span><span class="stato">${st}</span></button></div>
-      ${ap?`<div class="corpo">${g.nota?`<p class="sm bad">${esc(g.nota)}</p>`:''}${rigaEdizione(g)}${g.carte.map(c=>`<div class="c">${c.f?carta(c.f,c.fatto):''}<div><b>${num(c.n||0)}</b> ${esc(c.nome||'Carte')}<br><span class="sm dim">${c.valida?`${esc(c.w)} x ${esc(c.h)} mm, bustine ${esc(NOMI[c.f]||'fuori standard')}: ne hai ${num(ho[c.f]||0)}`:'misura o quantità mancante'}${c.nota?'<br>'+esc(c.nota):''}</span></div>${c.valida?`<button id="im-${esc(g.id)}-${esc(c.k)}" data-g="${esc(g.id)}" data-k="${esc(c.k)}" ${c.fatto?'':'class="p"'}>${c.fatto?'Togli':'Imbusta'}</button>`:''}</div>`).join('')}
+      ${ap?`<div class="corpo">${g.nota?`<p class="sm bad">${esc(g.nota)}</p>`:''}${rigaEdizione(g)}${g.carte.map(c=>`<div class="c">${c.f?carta(c.f,c.fatto):''}<div><b>${num(c.n||0)}</b> ${esc(c.nome||'Carte')}<br><span class="sm dim">${c.valida?`${esc(c.w)} x ${esc(c.h)} mm, bustine ${esc(NOMI[c.f]||'fuori standard')}: ne hai ${num(ho[c.f]||0)}`:'misura o quantità mancante'}${c.nota?'<br>'+esc(c.nota):''}</span>${c.valida&&simili(g,c.f)?`<br><button class="l sm" style="padding-left:0;text-align:left" data-simili="${esc(c.f)}" data-da="${esc(g.id)}">${simili(g,c.f)===1?'Un altro gioco da imbustare usa':`Altri ${num(simili(g,c.f))} giochi da imbustare usano`} questa misura</button>`:''}</div>${c.valida?`<button id="im-${esc(g.id)}-${esc(c.k)}" data-g="${esc(g.id)}" data-k="${esc(c.k)}" ${c.fatto?'':'class="p"'}>${c.fatto?'Togli':'Imbusta'}</button>`:''}</div>`).join('')}
       <div class="row">${da.length>1?`<button data-tutto="${esc(g.id)}">Imbusta tutto</button>`:''}<button class="l" data-mod="${esc(g.id)}">${g.carte.length?'Correggi le carte':'Inserisci le carte'}</button>${g.man?'':`<a class="sm" style="color:var(--act)" href="https://boardgamegeek.com/boardgame/${esc(g.id)}">Scheda BGG</a>`}</div></div>`:''}</div>`}).join('')||`<p>${giochi.length?'Nessun gioco con questi filtri.':'Qui compariranno i tuoi giochi. <a href="#importa" style="color:var(--act)">Collega la collezione BGG</a> oppure aggiungine uno a mano.'}</p>`;
+  disegnaMisure(usate);
   // piano
   const sc=scelti().filter(g=>Object.keys(g.serve).length),ps=somma(sc);
   $('p-misure').innerHTML=ordina(Object.keys(ps)).map(f=>{const n=ps[f],s=Math.max(0,ho[f]||0),m=Math.max(0,n-s);
-    return `<div class="m">${carta(f,!m)}<div><b>${esc(nomeF(f))}</b><br><span class="dim">Servono ${num(n)}, ne hai ${num(s)}</span><div class="barra"><i style="width:${Math.min(100,s/n*100)}%"></i></div></div><div class="n ${m?'bad':''}">${m?num(m):'Ok'}<small>${m?'mancano, '+plur(pacchi(m),'pacchetto','pacchetti'):'bastano'}</small></div></div>`}).join('')||'<p>Spunta i giochi nella sezione Giochi: qui avrai il totale per misura.</p>';
+    return `<div class="m">${carta(f,!m)}<div><b>${esc(nomeF(f))}</b><br><span class="dim">Servono ${num(n)}, ne hai ${num(s)}</span><div class="barra"><i style="width:${Math.min(100,s/n*100)}%"></i></div></div><div class="n ${m?'bad':''}">${m?num(m):'Ok'}<small>${m?'mancano, '+plur(pacchi(m),'pacchetto','pacchetti'):'bastano'}</small></div><div class="az"><button class="l" style="padding-left:0" data-riempi="${esc(f)}">Usa gli avanzi per altri giochi</button></div></div>`}).join('')||'<p>Spunta i giochi nella sezione Giochi: qui avrai il totale per misura.</p>';
   $('p-giochi').innerHTML=sc.map(g=>`<div class="c g"><div><b>${esc(g.nome)}</b><br><span class="sm dim">${ordina(Object.keys(g.serve)).map(f=>num(g.serve[f])+' da '+mm(f)).map(esc).join(', ')}</span></div><button data-togli="${esc(g.id)}" aria-label="Togli ${esc(g.nome)}">Togli</button></div>`).join('')||'<p class="dim">Nessun gioco scelto.</p>';
   $('copia').hidden=$('svuota').hidden=!sc.length;
   $('barra').hidden=!sc.length||vista!=='giochi';
   const manca=Object.entries(ps).reduce((a,[f,n])=>a+Math.max(0,n-Math.max(0,ho[f]||0)),0);
   $('barra-t').textContent=`${plur(sc.length,'gioco scelto','giochi scelti')}: ${manca?`mancano ${plur(manca,'bustina','bustine')}`:'le bustine bastano'}`;
   // scorte
-  $('s-misure').innerHTML=ordina([...new Set([...Object.keys(ho),...Object.keys(tutto)])]).map(f=>{const s=ho[f]||0,n=tutto[f]||0;
-    return `<div class="m">${carta(f,s>0)}<div><b>${esc(nomeF(f))}</b><br><span class="dim">${n?`Per finire la collezione ne servono ${num(n)}${n>s?`, ne mancano ${num(n-s)}`:''}`:'Nessuna carta da imbustare'}</span></div><div class="n ${s<0?'bad':''}">${num(s)}<small>in casa</small></div><div class="az row"><button class="l" data-conta="${esc(f)}">Correggi il numero</button>${n?`<button class="l" data-vedi="${esc(f)}">Vedi i giochi</button>`:''}</div></div>`}).join('')||'<p class="dim">Ancora niente: registra il primo pacchetto.</p>';
+  $('elenco-scorte').innerHTML=ordina([...new Set([...Object.keys(ho),...Object.keys(tutto)])]).map(f=>{const s=ho[f]||0,n=tutto[f]||0;
+    return `<div class="m">${carta(f,s>0)}<div><b>${esc(nomeF(f))}</b><br><span class="dim">${n?`Per finire la collezione ne servono ${num(n)}${n>s?`, ne mancano ${num(n-s)}`:''}`:'Nessuna carta da imbustare'}</span></div><div class="n ${s<0?'bad':''}">${num(s)}<small>in casa</small></div><div class="az row"><button class="l" data-conta="${esc(f)}">Correggi il numero</button>${n?`<button class="l" data-vedi="${esc(f)}">Quali giochi la usano</button>`:''}</div></div>`}).join('')||'<p class="dim">Ancora niente: registra il primo pacchetto.</p>';
   $('s-storia').innerHTML=Object.entries(acq).sort((a,b)=>b[1].t-a[1].t).map(([id,a])=>`<div class="c g"><div><b>${a.n>0?'+':''}${num(a.n)}</b> ${esc(nomeF(a.f))}<br><span class="sm dim">${new Date(a.t).toLocaleDateString('it-IT')}${a.nota?', '+esc(a.nota):''}</span></div><button data-elim="${esc(id)}">Elimina</button></div>`).join('')||'<p class="dim">Nessun movimento.</p>';
   if(bgg&&!$('esito').dataset.nuovo)$('esito').textContent=`Ultimo aggiornamento: ${new Date(bgg.t).toLocaleString('it-IT',{dateStyle:'long',timeStyle:'short'})}, ${plur(bgg.g.length,'gioco','giochi')}.`;
   if(attivo&&document.activeElement?.id!==attivo)$(attivo)?.focus({preventScroll:true});
@@ -192,7 +228,25 @@ function modifica(g){
   };
 }
 
+$('p-misure').onclick=e=>{const f=e.target.dataset.riempi;if(!f)return;const ids=scelti().filter(g=>quante(g,f)).map(g=>g.id),n=scelti().reduce((a,g)=>a+quante(g,f),0);
+  apriMisura(f);mSel=new Set(ids);$('m-p').value=pacchi(Math.max(0,n-Math.max(0,scorte()[f]||0)));disegna()};
+$('m-f').onchange=()=>{mSel.clear();mDa=null;$('m-p').value=scorte()[$('m-f').value]>0?0:1;disegna()};
+$('m-p').oninput=disegna;
+$('m-n').oninput=()=>{if(parseInt($('m-n').value)>0){$('pacco').value=$('m-n').value;ricorda('bustine-pacco',$('pacco').value)}disegna()};
+$('m-lista').onchange=e=>{const id=e.target.dataset.mis;if(!id)return;e.target.checked?mSel.add(id):mSel.delete(id);disegna()};
+$('m-vuota').onclick=()=>{mSel.clear();disegna()};
+$('m-riempi').onclick=()=>{const c=conto();riempi(c.voci.filter(x=>!mSel.has(x.id)),c.resto).forEach(id=>mSel.add(id));disegna()};
+$('m-piano').onclick=()=>{conto().presi.forEach(x=>sel.add(x.id));selDopo();location.hash='piano';toast('Aggiunti al piano, che conta anche le altre misure di questi giochi.')};
+$('m-acquisto').onclick=()=>{const c=conto();$('a-f').value=c.f;$('a-p').value=intero('m-p',1);$('a-n').value=intero('m-n',1);location.hash='scorte'};
+$('m-imbusta').onclick=()=>{
+  const c=conto(),gs=c.presi.map(x=>[x.g,mancanti(x.g,c.f)]);
+  finestra(`<h2>Imbustare ${num(c.usate)} carte ${esc(mm(c.f))}?</h2><p>${gs.map(([g])=>esc(g.nome)).join(', ')}.</p><p>Le bustine vengono scalate: te ne restano ${num(c.casa-c.usate)}. Le altre misure di questi giochi non cambiano.</p><div class="row"><button class="p" id="d-si">Imbusta</button><button class="l" data-x>Annulla</button></div>`);
+  $('d-si').onclick=async()=>{$('dlg').close();const prima=gs.map(([g])=>[g.id,copiaUso(g.id)]);let fatti=0;
+    for(const [g,cs] of gs){const u=copiaUso(g.id);u.nome=g.nome;for(const k of cs)u.c[k.k]={f:k.f,q:k.n,n:k.n,t:Date.now()};if(!await salvaUso(g.id,u))break;fatti++}
+    toast(`${plur(fatti,'gioco aggiornato','giochi aggiornati')}. Restano ${plur(Math.max(0,scorte()[c.f]||0),'bustina','bustine')}.`,async()=>{for(const [id,u] of prima.slice(0,fatti))await salvaUso(id,u)})};
+};
 $('lista').onclick=e=>{
+  const si=e.target.closest('[data-simili]');if(si){const g=giochi.find(x=>x.id===si.dataset.da);return apriMisura(si.dataset.simili,quante(g,si.dataset.simili)?g.id:null)}
   const ed=e.target.closest('[data-ed]');if(ed)return scegliEdizione(giochi.find(x=>x.id===ed.dataset.ed));
   const b=e.target.closest('button');if(!b)return;const d=b.dataset,g=giochi.find(x=>x.id===(d.apri||d.g||d.tutto||d.mod));if(!g)return;
   const gia=$('modo-g').checked;
@@ -233,10 +287,10 @@ $('copia').onclick=async()=>{const ho=scorte(),ps=somma(scelti()),r=ordina(Objec
   try{await navigator.clipboard.writeText(r.join('\n')||'Non manca niente');toast(r.length?'Lista copiata.':'Non ti manca niente.')}catch{finestra(`<h2>Lista della spesa</h2><textarea rows="8" readonly>${esc(r.join('\n'))}</textarea><button data-x>Chiudi</button>`)}};
 $('acquisto').onsubmit=async e=>{e.preventDefault();const f=$('a-f').value,n=parseInt($('a-p').value)*parseInt($('a-n').value);if(!f||!(n>0))return;
   const r=db?.collection('acquisti').doc();
-  if(await scrivi(()=>r.set({f,n,t:Date.now(),nota:$('a-t').value.trim()}))){$('a-p').value=1;$('a-t').value='';toast(`Aggiunte ${num(n)} bustine ${mm(f)}.`,()=>scrivi(()=>r.delete()))}};
+  if(await scrivi(()=>r.set({f,n,t:Date.now(),nota:$('a-t').value.trim()}))){$('a-p').value=1;$('a-t').value='';if(f===$('m-f').value){$('m-p').value=0;disegna()}toast(`Aggiunte ${num(n)} bustine ${mm(f)}.`,()=>scrivi(()=>r.delete()))}};
 $('s-storia').onclick=async e=>{const id=e.target.dataset.elim;if(!id)return;const v=structuredClone(acq[id]);if(await scrivi(()=>db.doc('acquisti/'+id).delete()))toast('Movimento eliminato.',()=>scrivi(()=>db.doc('acquisti/'+id).set(v)))};
-$('s-misure').onclick=e=>{const {conta,vedi}=e.target.dataset;
-  if(vedi){$('misura').value=vedi;$('filtro').value='da';$('cerca').value='';location.hash='giochi';disegna()}
+$('elenco-scorte').onclick=e=>{const {conta,vedi}=e.target.dataset;
+  if(vedi)apriMisura(vedi);
   if(conta){const s=scorte()[conta]||0;finestra(`<h2>${esc(nomeF(conta))}</h2><label>Quante ne hai davvero?<input id="d-q" type="number" inputmode="numeric" min="0" value="${Math.max(0,s)}"></label><div class="row"><button class="p" id="d-ok">Salva</button><button class="l" data-x>Annulla</button></div>`);
     $('d-ok').onclick=async()=>{const q=parseInt($('d-q').value);if(!(q>=0))return;$('dlg').close();const d=q-(scorte()[conta]||0);if(!d)return;const r=db?.collection('acquisti').doc();if(await scrivi(()=>r.set({f:conta,n:d,t:Date.now(),nota:'correzione a mano'})))toast('Scorta corretta.',()=>scrivi(()=>r.delete()))}}};
 
@@ -274,8 +328,8 @@ $('incolla').oninput=()=>{const t=$('incolla').value.trim();if(t)importa(t)};
 /* ---------- navigazione e avvio ---------- */
 let vista='giochi';
 function mostra(){
-  const h=location.hash.slice(1);vista=['giochi','piano','scorte','importa','account'].includes(h)?h:(caricato()&&!giochi.length&&!h?'importa':'giochi');
-  for(const v of ['giochi','piano','scorte','importa','account'])$('s-'+v).hidden=v!==vista;
+  const h=location.hash.slice(1);vista=['giochi','piano','misure','scorte','importa','account'].includes(h)?h:(caricato()&&!giochi.length&&!h?'importa':'giochi');
+  for(const v of ['giochi','piano','misure','scorte','importa','account'])$('s-'+v).hidden=v!==vista;
   document.querySelectorAll('nav a').forEach(a=>a.hash==='#'+vista?a.setAttribute('aria-current','page'):a.removeAttribute('aria-current'));
   disegna();
 }
@@ -386,7 +440,7 @@ $('utenti').onclick=e=>{const {reset,via}=e.target.dataset,nome=reset||via;if(!n
   io=st.utente;conToken=st.token;
   $('testata').hidden=$('corpo').hidden=false;$('c-nome').textContent=$('p-utente').value=io.nome;$('b-nome').value=io.bgg;if(io.bgg)$('b-link').href='https://boardgamegeek.com/collection/user/'+encodeURIComponent(io.bgg);
   $('b-aggiorna').hidden=!conToken;$('b-token').hidden=conToken;
-  if(io.provvisoria){vista='account';for(const v of ['giochi','piano','scorte','importa'])$('s-'+v).hidden=true;$('s-account').hidden=false;document.querySelector('nav').hidden=true;$('riassunto').textContent='Scegli una password tua per continuare.';return}
+  if(io.provvisoria){vista='account';for(const v of ['giochi','piano','misure','scorte','importa'])$('s-'+v).hidden=true;$('s-account').hidden=false;document.querySelector('nav').hidden=true;$('v-account').hidden=true;$('riassunto').textContent='Scegli una password tua per continuare.';return}
   $('amministra').hidden=!io.admin;if(io.admin)utenti().catch(()=>{});
   addEventListener('hashchange',()=>{mostra();scrollTo(0,0)});
   db=archivio();

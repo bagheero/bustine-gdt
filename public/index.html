@@ -35,9 +35,9 @@ nav a[aria-current]{background:var(--bg);color:var(--ink)}
 main{padding-block:24px 120px}section>*+*{margin-top:18px}
 </style>
 <header id="testata" hidden><div class="w">
-  <h1>Bustine e giochi</h1>
+  <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h1>Bustine e giochi</h1><a id="v-account" href="#account" style="color:#fff;padding:12px 0">Account</a></div>
   <p id="riassunto" aria-live="polite">Carico i tuoi dati...</p>
-  <nav aria-label="Sezioni"><a href="#giochi">Giochi</a><a href="#piano">Piano</a><a href="#scorte">Scorte</a><a href="#importa">BGG</a><a href="#account">Account</a></nav>
+  <nav aria-label="Sezioni"><a href="#giochi">Giochi</a><a href="#piano">Piano</a><a href="#misure">Misure</a><a href="#scorte">Scorte</a><a href="#importa">BGG</a></nav>
 </div></header>
 <style>
 #ingresso{min-height:100vh;background:var(--top);color:#fff;display:grid;place-items:center;padding:24px 16px}
@@ -109,6 +109,25 @@ main{padding-block:24px 120px}section>*+*{margin-top:18px}
   <div id="p-giochi"></div>
 </section>
 
+<style>
+#m-conto{background:var(--soft);border-radius:8px;padding:14px}#m-conto .barra{height:12px;background:var(--line);margin-block:8px}#m-conto .barra i.troppo{background:var(--bad)}
+#m-conto b.gr{font-size:24px}#m-lista .c label{display:flex;gap:12px;align-items:center;flex:1;padding:4px 0;cursor:pointer}#m-lista .q{font-weight:700;font-size:20px;min-width:52px;text-align:right}
+</style>
+<section id="s-misure" hidden>
+  <h2>Riempi il pacchetto</h2>
+  <p id="m-da"></p>
+  <div class="f">
+    <label>Misura delle carte<select id="m-f"></select></label>
+    <label>Pacchetti da comprare<input id="m-p" type="number" inputmode="numeric" min="0" value="1"></label>
+    <label>Bustine per pacchetto<input id="m-n" type="number" inputmode="numeric" min="1" value="100"></label>
+  </div>
+  <div id="m-conto" aria-live="polite"></div>
+  <div class="row"><button class="p" id="m-riempi">Riempi al meglio</button><button id="m-vuota" class="l">Togli le spunte</button></div>
+  <div id="m-lista"></div>
+  <div class="row"><button id="m-piano">Metti nel piano</button><button id="m-acquisto">Registra l'acquisto</button><button id="m-imbusta">Imbusta queste carte</button></div>
+  <div id="m-altri"></div>
+</section>
+
 <section id="s-scorte" hidden>
   <h2>Registra un acquisto</h2>
   <form id="acquisto" class="f" autocomplete="off">
@@ -119,7 +138,7 @@ main{padding-block:24px 120px}section>*+*{margin-top:18px}
     <button class="p" style="align-self:end">Aggiungi alle scorte</button>
   </form>
   <h2>Le tue bustine</h2>
-  <div id="s-misure"></div>
+  <div id="elenco-scorte"></div>
   <h2>Acquisti e correzioni</h2>
   <div id="s-storia"></div>
 </section>
