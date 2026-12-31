@@ -88,6 +88,7 @@ main{padding-block:24px 120px}section>*+*{margin-top:18px}
     <label><input type="radio" name="modo" id="modo-g" value="g"> erano già imbustate</label>
   </fieldset>
   <div class="row"><span id="conta" class="dim"></span><button id="tutta-misura" hidden></button><button id="sel-tutti" class="l">Seleziona questi</button></div>
+  <div id="doppioni"></div>
   <div id="lista"></div>
   <button id="nuovo">Aggiungi un gioco a mano</button>
 </section>
@@ -126,8 +127,11 @@ main{padding-block:24px 120px}section>*+*{margin-top:18px}
   <h2>La tua collezione su BGG</h2>
   <form id="f-bgg" class="row"><label style="flex:1 1 200px">Nome utente BGG<input id="b-nome" maxlength="40" autocapitalize="none" spellcheck="false" required></label><button style="align-self:end">Salva</button></form>
   <div class="row"><button class="p" id="b-aggiorna">Aggiorna da BGG</button><span id="b-stato" role="status"></span></div>
-  <p id="b-token" class="dim" hidden>L'aggiornamento automatico parte quando BGG approva l'applicazione e il token è nelle impostazioni di Cloudflare. Intanto usa il copia e incolla qui sotto.</p>
+  <p id="b-token" class="dim" hidden>L'aggiornamento automatico parte quando BGG approva l'applicazione e il token è nelle impostazioni di Cloudflare. Intanto importa il file qui sotto.</p>
   <div id="esito" role="status"></div>
+  <h2 style="margin-top:28px">Importa da file</h2>
+  <p>Nella <a id="b-link" href="https://boardgamegeek.com" style="color:var(--act)">tua collezione su BGG</a>, con il login fatto, scarica il CSV dal link in fondo alla pagina. Poi caricalo qui: vedrai cosa cambia prima di confermare.</p>
+  <label>File CSV o XML<input id="file" type="file" accept=".csv,.xml,text/csv,text/xml,application/xml"></label>
   <details><summary>Copia e incolla dal pulsante Bustine</summary>
     <p class="sm dim" style="margin:10px 0">Su BoardGameGeek premi Bustine, poi Copia per la mia pagina, e incolla qui. Scorte e carte già imbustate restano come sono.</p>
     <textarea id="incolla" rows="4" aria-label="Dati copiati da BGG" placeholder="Incolla qui"></textarea>

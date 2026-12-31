@@ -254,11 +254,15 @@ async function gestisci(req, env, url) {
     const salta = (await corpo(req)).salta;
     return json(await aggiornaMisure(env, u, (Array.isArray(salta) ? salta : []).slice(0, 2000).map(String)));
   }
-  if (via === 'POST /api/importa') { // copia e incolla: vale solo per chi incolla
+  if (via === 'POST /api/importa') { // file o copia e incolla: vale solo per chi importa
     const d = await corpo(req);
-    const g = (Array.isArray(d.g) ? d.g : []).slice(0, 3000).filter(x => /^\d{1,9}$/.test(x?.id) && x.nome).map(x => ({ id: String(x.id), nome: String(x.nome).slice(0, 200), nota: String(x.nota || '').slice(0, 200),
-      carte: (Array.isArray(x.carte) ? x.carte : []).slice(0, 60).map(c => ({ nome: String(c?.nome || '').slice(0, 120), n: +c?.n || 0, w: +c?.w || 0, h: +c?.h || 0 })) }));
+    const g = (Array.isArray(d.g) ? d.g : []).slice(0, 3000).filter(x => /^\d{1,9}$/.test(x?.id) && x.nome).map(x => ({ id: String(x.id), nome: String(x.nome).slice(0, 200), ...(Array.isArray(x.carte) && { nota: String(x.nota || '').slice(0, 200),
+      carte: x.carte.slice(0, 60).map(c => ({ nome: String(c?.nome || '').slice(0, 120), n: +c?.n || 0, w: +c?.w || 0, h: +c?.h || 0 })) }) }));
     if (!g.length) throw new Errore(400, 'vuota', 'Nessun gioco valido nei dati.');
+    // I file non contengono le carte: si tengono quelle già importate.
+    const prima = await env.DB.prepare('SELECT giochi FROM collezioni WHERE utente = ?').bind(u.id).first();
+    const vecchi = new Map(prima ? JSON.parse(prima.giochi).map(x => [x.id, x]) : []);
+    for (const x of g) { const v = vecchi.get(x.id); if (!x.carte && v?.carte) { x.carte = v.carte; x.nota = v.nota; } }
     await env.DB.prepare('INSERT INTO collezioni (utente, t, giochi) VALUES (?, ?, ?) ON CONFLICT(utente) DO UPDATE SET t = excluded.t, giochi = excluded.giochi').bind(u.id, Date.now(), JSON.stringify(g)).run();
     return json({ ok: true });
   }

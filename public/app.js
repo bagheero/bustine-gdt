@@ -1,3 +1,4 @@
+import {leggiCollezione,testoDi} from './leggi-file.js';
 const $=i=>document.getElementById(i), esc=s=>String(s??'').replace(/[&<>"']/g,c=>'&#'+c.charCodeAt(0)+';');
 const num=n=>Number(n).toLocaleString('it-IT');
 // Formati di carta: [nome, larghezza, altezza]
@@ -50,6 +51,8 @@ const bastano=(serve,ho)=>Object.entries(serve).every(([f,n])=>(ho[f]||0)>=n);
 const scelti=()=>giochi.filter(g=>sel.has(g.id));
 const ordina=k=>k.sort((a,b)=>parseFloat(a)-parseFloat(b)||a.localeCompare(b));
 const pacchi=n=>Math.ceil(n/Math.max(1,parseInt($('pacco').value)||100));
+const norma=s=>s.normalize('NFD').replace(/[\u0300-\u036f]/g,'').toLowerCase().replace(/[^a-z0-9]+/g,' ').trim();
+const doppioni=()=>{const m=new Map(giochi.filter(g=>!g.man).map(g=>[norma(g.nome),g]));return giochi.filter(g=>g.man&&norma(g.nome)&&m.has(norma(g.nome))).map(g=>[g,m.get(norma(g.nome))])};
 const plur=(n,a,b)=>num(n)+' '+(n===1?a:b);
 
 /* ---------- disegno ---------- */
@@ -68,6 +71,8 @@ function disegna(){
   const vm=$('misura').value;$('misura').innerHTML='<option value="">Tutte le misure</option>'+usate.map(f=>`<option value="${esc(f)}">${esc(nomeF(f))}</option>`).join('');$('misura').value=usate.includes(vm)?vm:'';
   const tutte=[...usate,...ordina([...new Set([...Object.keys(NOMI),...Object.keys(ho)])].filter(f=>!usate.includes(f)))],va=$('a-f').value;
   const h=tutte.map(f=>`<option value="${esc(f)}">${esc(nomeF(f))}</option>`).join('');if($('a-f').innerHTML!==h){$('a-f').innerHTML=h;if(tutte.includes(va))$('a-f').value=va}
+  // doppioni: stesso nome, uno a mano e uno da BGG
+  $('doppioni').innerHTML=doppioni().map(([a,b])=>`<div class="c modo" style="padding:12px;margin-bottom:12px"><div><b>${esc(b.nome)}</b> c'è due volte: inserito a mano e da BGG.</div><button data-unisci="${esc(a.id)}" data-con="${esc(b.id)}">Unisci</button></div>`).join('');
   // giochi
   const lista=filtrati(),mf=$('misura').value;
   $('conta').textContent=plur(lista.length,'gioco','giochi');
@@ -154,6 +159,18 @@ $('lista').onclick=e=>{
 };
 $('lista').onchange=e=>{const id=e.target.dataset.sel;if(!id)return;e.target.checked?sel.add(id):sel.delete(id);selDopo()};
 $('sel-tutti').onclick=()=>{filtrati().forEach(g=>{if(g.stato==='da'||g.stato==='parte')sel.add(g.id)});selDopo()};
+$('doppioni').onclick=e=>{
+  const {unisci:da,con:a}=e.target.dataset;if(!da)return;const g=giochi.find(x=>x.id===a),m=mie[da];if(!g||!m)return;
+  finestra(`<h2>Unire ${esc(g.nome)}?</h2><p>Resta il gioco di BGG, con le carte che hai inserito tu e quelle già imbustate. Le scorte non cambiano.</p><p class="dim">Se preferisci le misure di BGG, dopo usa Correggi le carte, Torna ai dati BGG.</p><div class="row"><button class="p" id="d-si">Unisci</button><button class="l" data-x>Annulla</button></div>`);
+  $('d-si').onclick=async()=>{$('dlg').close();
+    const u={nome:g.nome,c:{...copiaUso(a).c,...copiaUso(da).c}},carte=structuredClone(m.carte||[]);
+    // le chiavi restano quelle del gioco a mano, così le carte imbustate si ritrovano
+    const passi=[...(carte.length?[()=>db.doc('mie/'+a).set({nome:g.nome,carte,man:false})]:[]),...(Object.keys(u.c).length?[()=>db.doc('uso/'+a).set(u)]:[]),()=>db.doc('mie/'+da).delete(),...(uso[da]?[()=>db.doc('uso/'+da).delete()]:[])];
+    for(const p of passi)if(!await scrivi(p))return;
+    if(sel.delete(da)){sel.add(a);selDopo()}
+    toast('Giochi uniti.');
+  };
+};
 $('nuovo').onclick=()=>modifica(null);
 $('tutta-misura').onclick=()=>{
   const f=$('misura').value,gs=filtrati().map(g=>[g,g.carte.filter(c=>c.f===f&&c.valida&&!c.fatto)]).filter(x=>x[1].length);
@@ -194,6 +211,19 @@ async function importa(testo){
   const el=a=>a.map(x=>esc(x.nome)).join(', ');
   $('esito').innerHTML=`<p><b>Collezione aggiornata: ${plur(g.length,'gioco','giochi')}.</b></p>${primo?'':`<p>Aggiunti: ${el(nuovi)||'nessuno'}.</p><p>Tolti: ${el(via)||'nessuno'}.</p>`}${persi.size?`<p class="bad">${plur(persi.size,'gioco non letto','giochi non letti')} da BGG: ripremi il pulsante più tardi.</p>`:''}<p><a href="#giochi" style="color:var(--act)">Vai ai giochi</a></p>`;
 }
+/* file CSV o XML: prima mostra cosa cambia, poi importa */
+$('file').onchange=async()=>{
+  const f=$('file').files[0];if(!f)return;
+  const err=t=>{$('esito').dataset.nuovo=1;$('esito').innerHTML=`<p class="bad">${esc(t)}</p>`};
+  let d;try{d=leggiCollezione(await testoDi(f))}catch(e){return err(e.message)}finally{$('file').value=''}
+  const vecchi=new Map((bgg?.g||[]).map(x=>[x.id,x])),ids=new Set(d.giochi.map(x=>x.id)),nuovi=d.giochi.filter(x=>!vecchi.has(x.id)),via=[...vecchi.values()].filter(x=>!ids.has(x.id));
+  const el=a=>a.slice(0,15).map(x=>esc(x.nome)).join(', ')+(a.length>15?` e altri ${a.length-15}`:'');
+  finestra(`<h2>${plur(d.giochi.length,'gioco','giochi')} nel file</h2>${bgg?`<p>Già presenti: ${num(d.giochi.length-nuovi.length)}, restano come sono.</p>${nuovi.length?`<p><b>Da aggiungere (${nuovi.length}):</b> ${el(nuovi)}</p>`:'<p>Nessun gioco nuovo.</p>'}${via.length?`<p class="bad"><b>Da togliere (${via.length}):</b> ${el(via)}. Non sono nel file: se è incompleto, annulla.</p>`:''}`:''}${d.doppie?`<p class="dim">${plur(d.doppie,'copia ripetuta unita','copie ripetute unite')}.</p>`:''}${d.scartati?`<p class="dim">${plur(d.scartati,'voce ignorata perché non posseduta','voci ignorate perché non possedute')}.</p>`:''}<div class="row"><button class="p" id="d-imp">Importa</button><button class="l" data-x>Annulla</button></div>`);
+  $('d-imp').onclick=async()=>{$('dlg').close();
+    try{await api('POST','/api/importa',{g:d.giochi});await db.ricarica()}catch(e){return err(e.message)}
+    $('esito').dataset.nuovo=1;$('esito').innerHTML=`<p><b>Collezione importata: ${plur(d.giochi.length,'gioco','giochi')}.</b></p>`;completa()};
+};
+
 $('incolla').oninput=()=>{const t=$('incolla').value.trim();if(t)importa(t)};
 
 /* ---------- navigazione e avvio ---------- */
@@ -241,24 +271,40 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&db?.vecch
 
 /* ---------- aggiornamento da BGG ---------- */
 let inCorso=false;
+const pausa=ms=>new Promise(r=>setTimeout(r,ms));
+// Le misure delle bustine non chiedono il token: il server legge pochi giochi per volta.
+async function misure(stato){
+  const salta=[];let m;
+  do{m=await api('POST','/api/bgg/misure',{salta});salta.push(...m.falliti);
+    if(m.mancano&&!m.bloccato){stato(`Leggo le bustine: mancano ${plur(m.mancano,'gioco','giochi')}. Lascia aperta la pagina.`);await pausa(1000)}
+  }while(m.mancano&&!m.bloccato);
+  return {m,salta};
+}
+function esitoMisure(m,salta){
+  const t=m.bloccato?'BGG non lascia leggere le bustine dal sito. Per i giochi senza dati usa il copia e incolla qui sotto.':salta.length?`Bustine non lette per ${plur(salta.length,'gioco','giochi')}: riprovo alla prossima apertura.`:'';
+  if(t){$('esito').dataset.nuovo=1;$('esito').insertAdjacentHTML('beforeend',`<p class="bad">${t}</p>`)}
+}
+async function completa(){ // misure mancanti dopo un'importazione, o rimaste a metà
+  if(inCorso)return;inCorso=true;$('b-aggiorna').disabled=$('file').disabled=true;const stato=t=>$('b-stato').textContent=t;
+  try{const {m,salta}=await misure(stato);await db.ricarica();stato('');esitoMisure(m,salta)}catch(e){stato(e.message)}
+  inCorso=false;$('b-aggiorna').disabled=$('file').disabled=false;
+}
 async function aggiorna(da_solo){
   if(inCorso||!conToken||!io.bgg)return;
-  inCorso=true;$('b-aggiorna').disabled=true;const stato=t=>$('b-stato').textContent=t,pausa=ms=>new Promise(r=>setTimeout(r,ms));
+  inCorso=true;$('b-aggiorna').disabled=$('file').disabled=true;const stato=t=>$('b-stato').textContent=t;
   try{
     stato('Leggo la collezione...');let c;
     for(let i=0;i<20;i++){c=await api('POST','/api/bgg/collezione',{});if(!c.attendi)break;stato('BGG sta preparando la collezione...');await pausa(5000)}
     if(c.attendi)throw new Error('BGG non ha risposto in tempo. Riprova tra qualche minuto.');
     await db.ricarica();
-    const salta=[];let m;
-    do{m=await api('POST','/api/bgg/misure',{salta});salta.push(...m.falliti);if(m.mancano&&!m.bloccato){stato(`Leggo le bustine: mancano ${plur(m.mancano,'gioco','giochi')}`);await pausa(1000)}}while(m.mancano&&!m.bloccato);
+    const {m,salta}=await misure(stato);
     await db.ricarica();stato('');
     const el=a=>a.map(esc).join(', ')||'nessuno';
     if(!da_solo||c.aggiunti.length||c.tolti.length){$('esito').dataset.nuovo=1;
       $('esito').innerHTML=`<p><b>Collezione aggiornata: ${plur(c.totale,'gioco','giochi')}.</b></p>${c.primo?'':`<p>Aggiunti: ${el(c.aggiunti)}.</p><p>Tolti: ${el(c.tolti)}.</p>`}`}
-    if(m.bloccato){$('esito').dataset.nuovo=1;$('esito').insertAdjacentHTML('beforeend','<p class="bad">BGG non lascia leggere le bustine dal sito. Per i giochi senza dati usa il copia e incolla qui sotto.</p>')}
-    else if(salta.length){$('esito').dataset.nuovo=1;$('esito').insertAdjacentHTML('beforeend',`<p class="bad">${plur(salta.length,'gioco non letto','giochi non letti')}: riprova più tardi.</p>`)}
+    esitoMisure(m,salta);
   }catch(e){stato(e.message)}
-  inCorso=false;$('b-aggiorna').disabled=false;
+  inCorso=false;$('b-aggiorna').disabled=$('file').disabled=false;
 }
 $('b-aggiorna').onclick=()=>io.bgg?aggiorna():$('b-nome').focus();
 $('f-bgg').onsubmit=async e=>{e.preventDefault();const bggN=$('b-nome').value.trim();try{await api('PUT','/api/bgg',{bgg:bggN});io.bgg=bggN;toast('Nome utente BGG salvato.');aggiorna()}catch(x){$('b-stato').textContent=x.message}};
@@ -293,12 +339,13 @@ $('utenti').onclick=e=>{const {reset,via}=e.target.dataset,nome=reset||via;if(!n
     return;
   }
   io=st.utente;conToken=st.token;
-  $('testata').hidden=$('corpo').hidden=false;$('c-nome').textContent=$('p-utente').value=io.nome;$('b-nome').value=io.bgg;
+  $('testata').hidden=$('corpo').hidden=false;$('c-nome').textContent=$('p-utente').value=io.nome;$('b-nome').value=io.bgg;if(io.bgg)$('b-link').href='https://boardgamegeek.com/collection/user/'+encodeURIComponent(io.bgg);
   $('b-aggiorna').hidden=!conToken;$('b-token').hidden=conToken;
   if(io.provvisoria){vista='account';for(const v of ['giochi','piano','scorte','importa'])$('s-'+v).hidden=true;$('s-account').hidden=false;document.querySelector('nav').hidden=true;$('riassunto').textContent='Scegli una password tua per continuare.';return}
   $('amministra').hidden=!io.admin;if(io.admin)utenti().catch(()=>{});
   addEventListener('hashchange',()=>{mostra();scrollTo(0,0)});
   db=archivio();
   try{await db.ricarica();calcola();mostra()}catch(e){return avviso(e.message)}
-  if(!bgg||Date.now()-bgg.t>864e5)aggiorna(true); // una volta al giorno, da solo
+  if(conToken&&io.bgg&&(!bgg||Date.now()-bgg.t>864e5))aggiorna(true); // una volta al giorno, da solo
+  else if(bgg)completa();
 })();
