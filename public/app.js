@@ -462,6 +462,17 @@ $('nuovo').onclick=$('b-cerca').onclick=()=>cercaGioco();
 function cercaGioco(aMano){ // aMano: gioco già inserito a mano da collegare a BGG
   finestra(`<h2>${aMano?`Collega ${esc(aMano.nome)} a BGG`:'Aggiungi un gioco'}</h2><form id="d-f"><label>Titolo del gioco, o il suo link su BGG<input id="d-q" maxlength="200" autocomplete="off" value="${esc(aMano?.nome||'')}"></label><div class="row" style="margin-top:12px"><button class="p" id="d-ok">Cerca</button><button type="button" class="l" data-x>Annulla</button></div></form><p id="d-err" class="bad" role="alert"></p><div id="d-ris" aria-live="polite"></div>${aMano?'':'<p class="sm dim">Non è su BGG? <button class="l sm" id="d-mano">Inseriscilo tutto a mano</button></p>'}`);
   $('d-q').focus();if($('d-mano'))$('d-mano').onclick=()=>{const n=$('d-q').value.trim();$('dlg').close();modifica(null);if(!/^https?:/.test(n))$('d-nome').value=n};
+  let giro=0; // ogni ricerca ferma il caricamento delle copertine di quella prima
+  const copertine=async ids=>{
+    const mio=++giro,vivo=()=>mio===giro&&$('d-ris')&&$('dlg').open;
+    while(ids.length&&vivo()){
+      let r;try{r=await api('POST','/api/bgg/copertine',{ids})}catch{return} // senza copertina la ricerca funziona lo stesso
+      if(!vivo())return;
+      for(const [id,sq] of Object.entries(r.foto)){const x=sq&&$('ris-'+id);if(x)x.innerHTML=copertina({nome:x.dataset.nome,sq})}
+      ids=ids.filter(id=>!(id in r.foto)&&!r.falliti.includes(id));
+      if(r.bloccato)return;if(ids.length)await pausa(attesaTurno(r));
+    }
+  };
   const occupa=x=>$('dlg').querySelectorAll('button:not([data-x])').forEach(b=>b.disabled=x);
   const scegli=async id=>{
     if(giochi.some(g=>g.id===id&&!g.man)){$('dlg').close();return aMano?unisciGiochi(aMano.id,id):apriGioco(id)}
@@ -471,9 +482,10 @@ function cercaGioco(aMano){ // aMano: gioco già inserito a mano da collegare a 
   };
   $('d-f').onsubmit=async e=>{e.preventDefault();const q=$('d-q').value.trim(),link=/boardgamegeek\.com\/boardgame(?:expansion)?\/(\d+)/i.exec(q);
     if(link)return scegli(link[1]);
-    occupa(true);$('d-err').textContent='';$('d-ris').textContent='Cerco...';
+    giro++;occupa(true);$('d-err').textContent='';$('d-ris').textContent='Cerco...';
     try{const r=await api('GET','/api/cerca?q='+encodeURIComponent(q));if(!$('d-ris'))return;
-      $('d-ris').innerHTML=r.giochi.map(g=>`<div class="c g"><div><b>${esc(g.nome)}</b>${g.anno?` (${esc(g.anno)})`:''}${g.esp?'<br><span class="sm dim">espansione</span>':''}</div><button data-id="${esc(g.id)}">${giochi.some(x=>x.id===g.id)?(aMano?'Collega':'Apri'):aMano?'Collega':'Aggiungi'}</button></div>`).join('')+(r.completa?(r.giochi.length?'':'<p>Nessun gioco con questo titolo. Prova con il titolo originale o una parola sola.</p>'):`<p style="margin-top:12px">${r.giochi.length?'Non è tra questi? ':'Non lo trovo tra i giochi che il sito conosce già. '}<a style="color:var(--act)" target="_blank" rel="noopener noreferrer" href="https://boardgamegeek.com/geeksearch.php?action=search&objecttype=boardgame&q=${encodeURIComponent(q)}">Cercalo su BGG</a>, apri la pagina del gioco e incolla qui sopra il suo indirizzo. Non serve un account.</p>`);
+      $('d-ris').innerHTML=r.giochi.map(g=>`<div class="c g"><span id="ris-${esc(g.id)}" data-nome="${esc(g.nome)}">${copertina(giochi.find(x=>x.id===g.id)||g)}</span><div><b>${esc(g.nome)}</b>${g.anno?` (${esc(g.anno)})`:''}${g.esp?'<br><span class="sm dim">espansione</span>':''}</div><button data-id="${esc(g.id)}">${giochi.some(x=>x.id===g.id)?(aMano?'Collega':'Apri'):aMano?'Collega':'Aggiungi'}</button></div>`).join('')+(r.completa?(r.giochi.length?'':'<p>Nessun gioco con questo titolo. Prova con il titolo originale o una parola sola.</p>'):`<p style="margin-top:12px">${r.giochi.length?'Non è tra questi? ':'Non lo trovo tra i giochi che il sito conosce già. '}<a style="color:var(--act)" target="_blank" rel="noopener noreferrer" href="https://boardgamegeek.com/geeksearch.php?action=search&objecttype=boardgame&q=${encodeURIComponent(q)}">Cercalo su BGG</a>, apri la pagina del gioco e incolla qui sopra il suo indirizzo. Non serve un account.</p>`);
+      copertine(r.giochi.filter(g=>g.sq===undefined&&!giochi.some(x=>x.id===g.id&&(x.sq||x.img))).map(g=>g.id));
     }catch(x){if($('d-err')){$('d-err').textContent=x.message;$('d-ris').textContent=''}}
     if($('dlg').open)occupa(false)};
   $('d-ris').onclick=e=>{const id=e.target.dataset.id;if(id)scegli(id)};

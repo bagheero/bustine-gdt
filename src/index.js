@@ -214,7 +214,20 @@ async function cercaGiochi(env, q) {
     } catch { /* restano i titoli già noti */ }
   }
   const k = liscio(q), voto = g => { const n = liscio(g.nome); return n === k ? 0 : n.startsWith(k + ' ') ? 1 : n.startsWith(k) ? 2 : 3; };
-  return { completa, giochi: [...m.values()].map(g => [voto(g), g]).sort((a, b) => a[0] - b[0] || !!a[1].esp - !!b[1].esp || a[1].nome.length - b[1].nome.length).slice(0, 25).map(x => x[1]) };
+  const giochi = [...m.values()].map(g => [voto(g), g]).sort((a, b) => a[0] - b[0] || !!a[1].esp - !!b[1].esp || a[1].nome.length - b[1].nome.length).slice(0, 25).map(x => x[1]);
+  const foto = await copertineNote(env, giochi.map(g => g.id));
+  return { completa, giochi: giochi.map(g => ({ ...g, ...(foto.has(g.id) && { sq: foto.get(g.id) }) })) };
+}
+// Copertine già lette. Chi non c'è va ancora chiesto a BGG; '' vuol dire che BGG non ha la foto.
+async function copertineNote(env, ids) {
+  const { results } = await env.DB.prepare("SELECT id, COALESCE(NULLIF(json_extract(dati, '$.sq'), ''), json_extract(dati, '$.img'), '') AS sq FROM schede WHERE id IN (SELECT value FROM json_each(?))").bind(JSON.stringify(ids)).all();
+  return new Map(results.map(r => [r.id, r.sq]));
+}
+const salvaScheda = (env, id, d) => env.DB.prepare('INSERT INTO schede (id, t, dati) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET t = excluded.t, dati = excluded.dati').bind(id, Date.now(), JSON.stringify(leggiScheda(d)));
+async function copertineRicerca(env, ids) {
+  const note = await copertineNote(env, ids);
+  const r = await leggiPochi(env, ids.filter(id => !note.has(id)), id => `geekitems?objecttype=thing&objectid=${id}`, (id, d) => salvaScheda(env, id, d));
+  return { ...r, foto: Object.fromEntries(await copertineNote(env, ids)) };
 }
 async function aggiungiGioco(env, u, id) {
   const c = await env.DB.prepare('SELECT json_array_length(giochi) AS n, EXISTS (SELECT 1 FROM json_each(giochi) j WHERE json_extract(j.value, \'$.id\') = ?2) AS gia FROM collezioni WHERE utente = ?1').bind(u.id, id).first();
@@ -447,6 +460,12 @@ async function gestisci(req, env, url) {
     if (q.length < 2) throw new Errore(400, 'corto', 'Scrivi almeno due lettere.');
     await limita(env, 'cerca|' + u.id, 60, 10 * 60e3, 'Troppe ricerche di fila. Riprova tra qualche minuto.');
     return json(await cercaGiochi(env, q));
+  }
+  if (via === 'POST /api/bgg/copertine') {
+    const ids = [...new Set((await corpo(req)).ids)].map(String);
+    if (!ids.length || ids.length > 25 || !ids.every(x => /^[1-9]\d{0,8}$/.test(x))) throw new Errore(400, 'id', 'Giochi non validi.');
+    await limita(env, 'copertine|' + u.id, 200, 10 * 60e3, 'Troppe ricerche di fila. Riprova tra qualche minuto.');
+    return json(await copertineRicerca(env, ids));
   }
   if (via === 'POST /api/gioco' || via === 'DELETE /api/gioco') {
     const id = String((await corpo(req)).id || '');
