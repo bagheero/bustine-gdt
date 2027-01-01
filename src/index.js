@@ -24,6 +24,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS schede (id TEXT PRIMARY KEY, t INTEGER NOT NULL, dati TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS versioni (id TEXT PRIMARY KEY, gioco TEXT NOT NULL, t INTEGER NOT NULL, dati TEXT NOT NULL)`,
   `CREATE INDEX IF NOT EXISTS versioni_gioco ON versioni (gioco)`,
+  // Titoli presi da BGG, per la ricerca. Mai quelli scritti dagli iscritti.
+  `CREATE TABLE IF NOT EXISTS nomi (id TEXT PRIMARY KEY, nome TEXT NOT NULL, anno TEXT NOT NULL DEFAULT '')`,
 ];
 
 class Errore extends Error {
@@ -176,10 +178,68 @@ async function aggiornaCollezione(env, u) {
   const giochi = leggiCollezione(xml);
   if (!giochi.length) throw new Errore(502, 'vuota', 'BGG ha risposto con una collezione vuota: non cambio niente.');
   const vecchi = new Map(prima ? JSON.parse(prima.giochi).map(g => [g.id, g]) : []);
+  for (const v of vecchi.values()) if (v.agg && !giochi.some(g => g.id === v.id)) giochi.push(v); // aggiunti a mano: restano
   for (const g of giochi) { const v = vecchi.get(g.id); if (v?.carte) { g.carte = v.carte; g.nota = v.nota; } if (!g.ed && v?.ed) g.ed = v.ed; }
   await env.DB.prepare('INSERT INTO collezioni (utente, t, giochi) VALUES (?, ?, ?) ON CONFLICT(utente) DO UPDATE SET t = excluded.t, giochi = excluded.giochi').bind(u.id, Date.now(), JSON.stringify(giochi)).run();
   const ids = new Set(giochi.map(g => g.id));
   return { totale: giochi.length, primo: !prima, aggiunti: giochi.filter(g => !vecchi.has(g.id)).map(g => g.nome), tolti: [...vecchi.values()].filter(g => !ids.has(g.id)).map(g => g.nome) };
+}
+
+/* ---------- ricerca e aggiunta di un gioco ---------- */
+const salvaNome = (env, g) => env.DB.prepare("INSERT INTO nomi (id, nome, anno) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET nome = excluded.nome, anno = CASE WHEN excluded.anno <> '' THEN excluded.anno ELSE anno END").bind(g.id, g.nome, g.anno || '');
+export function leggiRicerca(xml) {
+  const m = new Map();
+  for (const pezzo of xml.split(/(?=<item\b)/)) {
+    const testa = /^<item\b[^>]*>/.exec(pezzo)?.[0], nome = /<name\b[^>]*>/.exec(pezzo)?.[0];
+    const id = testa && /\bid="(\d+)"/.exec(testa)?.[1];
+    if (!id || !nome) continue;
+    const anno = attributo(/<yearpublished\b[^>]*>/.exec(pezzo)?.[0] || '', 'value');
+    m.set(id, { id, nome: attributo(nome, 'value').slice(0, 200), anno: /^[1-9]\d{3}$/.test(anno) ? anno : '', ...(/type="boardgameexpansion"/.test(testa) && { esp: true }) });
+  }
+  return [...m.values()];
+}
+const liscio = t => t.normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+async function cercaGiochi(env, q) {
+  // Titoli già noti: la prima volta si parte dalla collezione dell'amministratore.
+  if (!(await env.DB.prepare('SELECT 1 FROM nomi LIMIT 1').first())) await env.DB.prepare(`INSERT OR IGNORE INTO nomi (id, nome)
+    SELECT json_extract(j.value, '$.id'), json_extract(j.value, '$.nome') FROM collezioni c JOIN utenti u ON u.id = c.utente, json_each(c.giochi) j WHERE u.admin = 1`).run();
+  const { results } = await env.DB.prepare("SELECT id, nome, anno FROM nomi WHERE nome LIKE ? ESCAPE '\\' LIMIT 60").bind('%' + q.replace(/[\\%_]/g, '\\$&') + '%').all();
+  const m = new Map(results.map(g => [g.id, g]));
+  let completa = false;
+  if (env.BGG_TOKEN) {
+    try {
+      const r = await fetch(`${env.BGG_URL || 'https://boardgamegeek.com'}/xmlapi2/search?type=boardgame,boardgameexpansion&query=${encodeURIComponent(q)}`, { headers: { authorization: 'Bearer ' + env.BGG_TOKEN.trim(), 'user-agent': agente }, signal: AbortSignal.timeout(8000) });
+      if (r.ok) { completa = true; for (const g of leggiRicerca(await r.text())) m.set(g.id, g); }
+    } catch { /* restano i titoli già noti */ }
+  }
+  const k = liscio(q), voto = g => { const n = liscio(g.nome); return n === k ? 0 : n.startsWith(k + ' ') ? 1 : n.startsWith(k) ? 2 : 3; };
+  return { completa, giochi: [...m.values()].map(g => [voto(g), g]).sort((a, b) => a[0] - b[0] || !!a[1].esp - !!b[1].esp || a[1].nome.length - b[1].nome.length).slice(0, 25).map(x => x[1]) };
+}
+async function aggiungiGioco(env, u, id) {
+  const c = await env.DB.prepare('SELECT json_array_length(giochi) AS n, EXISTS (SELECT 1 FROM json_each(giochi) j WHERE json_extract(j.value, \'$.id\') = ?2) AS gia FROM collezioni WHERE utente = ?1').bind(u.id, id).first();
+  if (c?.gia) throw new Errore(409, 'esiste', 'Questo gioco è già nella tua lista.');
+  if (c?.n >= 3000) throw new Errore(409, 'pieno', 'La lista è piena.');
+  let d;
+  try {
+    const r = await fetch(`${env.GEEKDO_URL || 'https://api.geekdo.com'}/api/geekitems?objecttype=thing&objectid=${id}`, { headers: { accept: 'application/json', 'user-agent': agente }, signal: AbortSignal.timeout(8000) });
+    if (r.status === 404) throw new Errore(404, 'nessuno', 'Su BGG non c\'è un gioco con questo numero.');
+    if (!r.ok) throw new Error('stato ' + r.status);
+    d = await r.json();
+  } catch (e) { if (e instanceof Errore) throw e; throw new Errore(502, 'rete', 'BGG non risponde. Riprova tra poco.'); }
+  const i = d?.item, nome = breve(i?.name, 200), tipi = Array.isArray(i?.subtypes) ? i.subtypes : [i?.subtype].filter(Boolean);
+  if (!nome || (tipi.length && !tipi.some(t => /^boardgame(expansion)?$/.test(t)))) throw new Errore(404, 'nessuno', 'Su BGG questo numero non corrisponde a un gioco da tavolo.');
+  const g = { id, nome, agg: 1 }, anno = /^[1-9]\d{3}$/.test(String(i.yearpublished)) ? String(i.yearpublished) : '';
+  await env.DB.batch([
+    env.DB.prepare("INSERT INTO collezioni (utente, t, giochi) VALUES (?, 0, '[]') ON CONFLICT(utente) DO NOTHING").bind(u.id),
+    env.DB.prepare(`UPDATE collezioni SET giochi = json_insert(giochi, '$[#]', json(?2)) WHERE utente = ?1 AND NOT EXISTS (SELECT 1 FROM json_each(giochi) j WHERE json_extract(j.value, '$.id') = ?3)`).bind(u.id, JSON.stringify(g), id),
+    salvaNome(env, { id, nome, anno }),
+    env.DB.prepare('INSERT INTO schede (id, t, dati) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET t = excluded.t, dati = excluded.dati').bind(id, Date.now(), JSON.stringify(leggiScheda(d))),
+  ]);
+  return { id, nome };
+}
+async function togliGioco(env, u, id) { // solo quelli aggiunti dall'iscritto: gli altri seguono la collezione BGG
+  await env.DB.prepare(`UPDATE collezioni SET giochi = (SELECT COALESCE(json_group_array(json(j.value)), '[]') FROM json_each(collezioni.giochi) j
+    WHERE NOT (json_extract(j.value, '$.id') = ?2 AND json_extract(j.value, '$.agg') = 1)) WHERE utente = ?1`).bind(u.id, id).run();
 }
 
 async function aggiornaMisure(env, u, salta) {
@@ -369,6 +429,19 @@ async function gestisci(req, env, url) {
       return json({ ok: true });
     }
   }
+  if (via === 'GET /api/cerca') {
+    const q = (url.searchParams.get('q') || '').trim().slice(0, 80);
+    if (q.length < 2) throw new Errore(400, 'corto', 'Scrivi almeno due lettere.');
+    await limita(env, 'cerca|' + u.id, 60, 10 * 60e3, 'Troppe ricerche di fila. Riprova tra qualche minuto.');
+    return json(await cercaGiochi(env, q));
+  }
+  if (via === 'POST /api/gioco' || via === 'DELETE /api/gioco') {
+    const id = String((await corpo(req)).id || '');
+    if (!/^[1-9]\d{0,8}$/.test(id)) throw new Errore(400, 'id', 'Gioco non valido.');
+    if (via.startsWith('DELETE')) { await togliGioco(env, u, id); return json({ ok: true }); }
+    await limita(env, 'aggiungi|' + u.id, 120, 60 * 60e3, 'Hai aggiunto molti giochi di fila. Riprova più tardi.');
+    return json(await aggiungiGioco(env, u, id));
+  }
   if (via === 'PUT /api/bgg') {
     const bgg = String((await corpo(req)).bgg || '').trim();
     if (!/^[\w .-]{1,40}$/.test(bgg)) throw new Errore(400, 'bgg', 'Nome utente BGG non valido.');
@@ -390,6 +463,8 @@ async function gestisci(req, env, url) {
     // I file non contengono le carte: si tengono quelle già importate.
     const prima = await env.DB.prepare('SELECT giochi FROM collezioni WHERE utente = ?').bind(u.id).first();
     const vecchi = new Map(prima ? JSON.parse(prima.giochi).map(x => [x.id, x]) : []);
+    const nelFile = new Set(g.map(x => x.id));
+    for (const v of vecchi.values()) if (v.agg && !nelFile.has(v.id)) g.push(v); // aggiunti uno per uno: restano
     for (const x of g) { const v = vecchi.get(x.id); if (!x.carte && v?.carte) { x.carte = v.carte; x.nota = v.nota; } if (!x.ed && v?.ed) x.ed = v.ed; }
     await env.DB.prepare('INSERT INTO collezioni (utente, t, giochi) VALUES (?, ?, ?) ON CONFLICT(utente) DO UPDATE SET t = excluded.t, giochi = excluded.giochi').bind(u.id, Date.now(), JSON.stringify(g)).run();
     return json({ ok: true });

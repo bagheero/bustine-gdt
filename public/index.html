@@ -82,7 +82,7 @@ nav a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;color:
 
 <style>
 .f{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.nota{display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--yelb);color:var(--yeli);border-radius:14px;padding:12px 16px}.nota button{flex:none;color:inherit;border-color:currentColor}
+.nota{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:var(--yelb);color:var(--yeli);border-radius:14px;padding:12px 16px}.nota>div{flex:1 1 200px}.nota button{flex:none;color:inherit;border-color:currentColor}
 .c{display:flex;gap:14px;align-items:center;padding:10px 0}.c>div{flex:1}.g{border-top:1px solid var(--line)}
 .k{flex:none;border:2px solid var(--dim);border-radius:4px;display:block}.k.ok{background:var(--yel);border-color:var(--yel)}
 #filtro-att{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
@@ -114,6 +114,7 @@ nav a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;color:
     <input id="cerca" type="search" placeholder="Cerca un gioco" aria-label="Cerca un gioco">
     <select id="filtro" aria-label="Stato"><option value="">Tutti i giochi</option><option value="da">Da imbustare</option><option value="ora">Imbustabili ora</option><option value="parte">Imbustati in parte</option><option value="ok">Imbustati</option><option value="no">Senza dati</option><option value="scegli">Edizione da scegliere</option><option value="escluse">Con parti che non imbusto</option></select>
     <select id="misura" aria-label="Misura della bustina"><option value="">Tutte le bustine</option></select>
+    <button id="nuovo" class="p">Aggiungi un gioco</button>
   </div>
   <div id="filtro-att" role="status" hidden><span class="chip"><span id="filtro-t"></span><button id="filtro-x" aria-label="Togli il filtro per misura">✕</button></span><button id="filtro-riempi" class="l">Riempi il pacchetto</button></div>
   <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><div class="row"><span id="conta" class="dim"></span><button id="sel-tutti" class="l">Seleziona questi</button></div>
@@ -123,7 +124,6 @@ nav a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;color:
   <div id="doppioni"></div>
   <div id="lista"></div>
   <p id="vuota" hidden></p>
-  <button id="nuovo">Aggiungi un gioco a mano</button>
 </section>
 
 <style>
@@ -178,6 +178,7 @@ nav a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;color:
 </section>
 
 <section id="s-importa" hidden>
+  <div class="nota"><div>Non hai un account BGG? Aggiungi i giochi uno per uno, cercandoli per titolo.</div><button id="b-cerca">Aggiungi un gioco</button></div>
   <h2>La tua collezione su BGG</h2>
   <form id="f-bgg" class="row"><label style="flex:1 1 200px">Nome utente BGG<input id="b-nome" maxlength="40" autocapitalize="none" spellcheck="false" required></label><button style="align-self:end">Salva</button></form>
   <div class="row"><button class="p" id="b-aggiorna">Aggiorna da BGG</button><span id="b-stato" role="status"></span></div>
@@ -237,7 +238,7 @@ dialog::backdrop{background:#0d0924b3}#dlg>*+*{margin-top:14px}
 dl{margin:0;display:grid;gap:10px}dt{font-size:14px;color:var(--dim)}dd{margin:0;font-weight:600;font-size:20px;line-height:1.25}dd small{font-weight:400;font-size:14px;color:var(--dim)}
 .pz{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.pz a{color:var(--act);font-weight:600;padding:11px 4px}.pz.pref{background:var(--yelb);border-radius:12px;border-color:transparent;padding-inline:12px}
 #g-piede{display:flex;flex-wrap:wrap;gap:8px;padding:12px 18px;border-top:1px solid var(--line);flex:none;align-items:center}
-@media(max-width:520px){#cerca{grid-column:1/-1}#g-piede{flex-wrap:nowrap;overflow-x:auto}#g-piede>*{flex:none}#g-testa{grid-template-columns:76px minmax(0,1fr) auto;gap:6px 12px;padding:14px}#g-testa .cop{width:76px;height:76px;grid-row:1}#g-testa h2{font-size:20px}#g-testa .ed{grid-column:1/-1}.mis{grid-template-columns:112px minmax(0,1fr);gap:14px}.mis figure{height:150px}dd{font-size:18px}}
+@media(max-width:520px){#cerca,#nuovo{grid-column:1/-1}#g-piede{flex-wrap:nowrap;overflow-x:auto}#g-piede>*{flex:none}#g-testa{grid-template-columns:76px minmax(0,1fr) auto;gap:6px 12px;padding:14px}#g-testa .cop{width:76px;height:76px;grid-row:1}#g-testa h2{font-size:20px}#g-testa .ed{grid-column:1/-1}.mis{grid-template-columns:112px minmax(0,1fr);gap:14px}.mis figure{height:150px}dd{font-size:18px}}
 #toast{position:fixed;inset:auto 16px 150px;width:auto;max-width:520px;margin:auto;background:var(--ink);color:var(--bg);border:0;border-radius:16px;padding:10px 10px 10px 18px;gap:12px;align-items:center;justify-content:space-between}#toast:popover-open{display:flex}#toast button{flex:none;color:inherit;border-color:currentColor}
 </style>
 <div id="basso"><div id="dock" aria-label="Giochi ridotti a icona" role="group"></div><div id="barra" hidden><div class="row"><span id="barra-t"></span><a href="#piano">Vedi il piano</a></div></div></div>

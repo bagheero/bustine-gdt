@@ -40,7 +40,7 @@ const nomeVer=(g,id)=>ver[id]?.nome||(g.elenco||g.v||[]).find(x=>x[0]===id)?.[1]
 const edVer=(g,id)=>{const x=ver[id],nome=nomeVer(g,id);return {id,nome,lingua:x?.lingua||nome,anno:x?.anno||'',editore:x?.editore||''}};
 const edDi=g=>{const v=scelte[g.id]?.ver;return v?edVer(g,v):g.ed};
 function daBgg(g){
-  const v=versioneDi(g),o={id:String(g.id),nome:g.nome,nota:g.nota||'',carte:g.carte||[],bgg:true,v,base:{img:g.img,sq:g.sq},elenco:g.v||[],ed:g.ed,img:ver[v.id]?.img||g.img||'',sq:ver[v.id]?.sq||g.sq||''};
+  const v=versioneDi(g),o={id:String(g.id),nome:g.nome,nota:g.nota||'',carte:g.carte||[],bgg:true,agg:!!g.agg,letto:g.letto!==false,v,base:{img:g.img,sq:g.sq},elenco:g.v||[],ed:g.ed,img:ver[v.id]?.img||g.img||'',sq:ver[v.id]?.sq||g.sq||''};
   if(!g.set)return o;
   const s=scelte[o.id],e=risolvi({...g,ed:edDi(g)},s),extra=e.extra.filter(x=>s?.extra?.includes(x.id));
   // Se avevi già imbustato prima di scegliere, si resta sulla prima edizione finché non decidi.
@@ -195,7 +195,7 @@ function disegnaGioco(){
   const sets=e&&e.base.length>1?(e.set?`Carte: ${nomeSet(e.set,e.base)}${{auto:', abbinate in automatico: controlla',manca:', da confermare',uguali:', uguali in tutte le edizioni'}[e.come]||''}`:'Più edizioni con carte diverse: scegli la tua'):'';
   let corpo;
   if(!c&&g.vuoto)corpo='<p>Hai segnato che questo gioco non ha niente da imbustare: conta tra quelli a posto.</p><div class="row"><button data-az="niente">Togli il segno</button></div>';
-  else if(!c)corpo=`<p>${g.stato==='scegli'?`BGG ha ${plur(e.base.length,'gruppo','gruppi')} di carte per questo gioco. Scegli quello della tua edizione e vedrai le bustine giuste.`:'BGG non ha le misure delle carte di questo gioco. Puoi inserirle tu.'}</p><div class="row">${g.stato==='scegli'?'<button class="p" data-az="ed">Scegli edizione</button>':'<button class="p" data-az="mod">Inserisci le carte</button>'}<button data-az="niente">Niente da imbustare</button></div>`;
+  else if(!c)corpo=`<p>${g.stato==='scegli'?`BGG ha ${plur(e.base.length,'gruppo','gruppi')} di carte per questo gioco. Scegli quello della tua edizione e vedrai le bustine giuste.`:!g.letto?(inCorso?'Sto leggendo le carte da BGG: compaiono qui tra poco.':'Carte non ancora lette da BGG: ricarica la pagina per riprovare.'):'BGG non ha le misure delle carte di questo gioco. Puoi inserirle tu.'}</p><div class="row">${g.stato==='scegli'?'<button class="p" data-az="ed">Scegli edizione</button>':'<button class="p" data-az="mod">Inserisci le carte</button>'}<button data-az="niente">Niente da imbustare</button></div>`;
   else if(c.esclusa)corpo=`<dl><div><dt>Non si imbusta</dt><dd>${c.n?num(c.n)+' da ':''}${c.w&&c.h?mis(c.w,c.h)+' mm':'misura non indicata'}</dd></div></dl><p>Queste parti non entrano nei conteggi, nel piano e nelle misure.</p>${c.nota?`<p class="sm">${esc(c.nota)}</p>`:''}<div class="row"><button data-az="escludi">Rimettile tra quelle da imbustare</button></div>`;
   else if(!c.valida)corpo='<p>Su BGG manca la misura o la quantità di queste carte.</p><div class="row"><button class="p" data-az="mod">Correggi le carte</button><button data-az="escludi">Non le imbusto</button></div>';
   else{
@@ -211,13 +211,13 @@ function disegnaGioco(){
     <div class="ed"><div>${ed?`<b>${ed}</b><br>`:''}${g.man?'':`<b>${esc(nv||'Edizione non indicata')}</b>${ver[g.v?.id]?.anno?' ('+ver[g.v.id].anno+')':''}${come?`<br><span class="${g.v.come==='lingua'?'av':''}">${senzaFoto&&g.v.come==='lingua'?'edizione indicativa: conferma la tua':come}</span>`:''}${senzaFoto?`<br>${senzaFoto}`:''}`}${sets?`<br><span class="${e.come==='uguali'||e.come==='scelta'?'':'av'}">${esc(sets)}</span>`:''}${e?.extra.length?`<br>${num(e.extraMiei.length)} extra su ${num(e.extra.length)}`:''}</div>${g.man?'':'<button data-az="ed">Cambia edizione</button>'}</div></div>
     ${g.carte.length?`<div id="g-tab" role="tablist" aria-label="Tipi di carte">${g.carte.map((x,n)=>`<button role="tab" id="t-${esc(x.k)}" aria-selected="${n===i}" tabindex="${n===i?0:-1}" aria-controls="g-corpo" data-tab="${esc(x.k)}">${x.fatto?'✓ ':''}${x.esclusa?`<s>${esc(descrivi(x,n))}</s>`:esc(descrivi(x,n))}<small>${x.esclusa?'non si imbusta':x.f?mis(...(NOMI[x.f]?x.f.split('x').map(Number):[x.w,x.h])):'?'}</small></button>`).join('')}</div>`:''}
     <div id="g-corpo" ${g.carte.length?'role="tabpanel"':''} tabindex="-1">${g.nota?`<p class="sm bad">${esc(g.nota)}</p>`:''}${corpo}</div>
-    <div id="g-piede">${da.length?`<button data-az="piano" aria-pressed="${sel.has(g.id)}">${sel.has(g.id)?'✓ Nel piano':'Metti nel piano'}</button>`:''}${da.length>1?'<button data-az="tutto">Imbusta tutto</button>':''}${g.carte.length?'<button class="l" data-az="mod">Correggi le carte</button>':''}${g.man?'':`<a style="color:var(--act);padding:10px 8px" href="https://boardgamegeek.com/boardgame/${esc(g.id)}" target="_blank" rel="noopener noreferrer">Scheda BGG</a>`}</div>`);
+    <div id="g-piede">${da.length?`<button data-az="piano" aria-pressed="${sel.has(g.id)}">${sel.has(g.id)?'✓ Nel piano':'Metti nel piano'}</button>`:''}${da.length>1?'<button data-az="tutto">Imbusta tutto</button>':''}${g.carte.length?'<button class="l" data-az="mod">Correggi le carte</button>':''}${g.agg?'<button class="l" data-az="via">Togli dalla lista</button>':''}${g.man?'<button data-az="collega">Collega a BGG</button>':`<a style="color:var(--act);padding:10px 8px" href="https://boardgamegeek.com/boardgame/${esc(g.id)}" target="_blank" rel="noopener noreferrer">Scheda BGG</a>`}</div>`);
 }
 $('gioco').addEventListener('keydown',e=>{if(e.target.role!=='tab'&&e.target.getAttribute('role')!=='tab')return;const d={ArrowRight:1,ArrowLeft:-1}[e.key];if(!d)return;const t=[...$('g-tab').children],n=t[(t.indexOf(e.target)+d+t.length)%t.length];n.click();$(n.id)?.focus()});
 $('gioco').addEventListener('click',e=>{
   const b=e.target.closest('button');if(!b)return;const g=giochi.find(x=>x.id===aperto);if(!g)return;const c=g.carte.find(x=>x.k===schede[g.id])||g.carte[0];
   if(b.dataset.tab){schede[g.id]=b.dataset.tab;ricordaDock();disegnaGioco();$('g-corpo').scrollTop=0;$('t-'+b.dataset.tab)?.scrollIntoView({block:'nearest',inline:'nearest'});return}
-  ({chiudi:chiudiGioco,riduci,ed:()=>scegliEdizione(g),mod:()=>modifica(g),im:()=>imbusta(g,[c],false),gia:()=>imbusta(g,[c],true),togli:()=>togli(g,c.k),escludi:()=>escludi(g,c),niente:()=>segnaScelta(g,{niente:!scelte[g.id]?.niente},scelte[g.id]?.niente?'Segno tolto.':`${g.nome}: niente da imbustare.`),
+  ({chiudi:chiudiGioco,riduci,via:()=>togliGioco(g),collega:()=>cercaGioco(g),ed:()=>scegliEdizione(g),mod:()=>modifica(g),im:()=>imbusta(g,[c],false),gia:()=>imbusta(g,[c],true),togli:()=>togli(g,c.k),escludi:()=>escludi(g,c),niente:()=>segnaScelta(g,{niente:!scelte[g.id]?.niente},scelte[g.id]?.niente?'Segno tolto.':`${g.nome}: niente da imbustare.`),
     tutto:()=>imbusta(g,g.carte.filter(x=>x.valida&&!x.fatto),false),piano:()=>{sel.has(g.id)?sel.delete(g.id):sel.add(g.id);selDopo()},simili:()=>cercaSimili(g,c.f),
     compra:()=>compra(c.f,b.dataset.m,+b.dataset.p),nuovab:()=>nuovaBustina(c),viab:()=>{const v=miei.find(x=>x.id===b.dataset.b),{id,...x}=v;scrivi(()=>db.doc('bustine/'+id).delete()).then(k=>k&&toast(`${v.marca} tolta.`,()=>scrivi(()=>db.doc('bustine/'+id).set(x))))}})[b.dataset.az]?.();
 });
@@ -263,7 +263,7 @@ function disegna(){
   const attivo=document.activeElement?.id, ho=scorte(), tutto=somma(giochi);
   const con=giochi.filter(g=>g.stato!=='no'),ok=con.filter(g=>g.stato==='ok').length,tot=Object.values(ho).reduce((a,b)=>a+Math.max(0,b),0);
   $('avanzamento').firstElementChild.style.width=(con.length?ok/con.length*100:0)+'%';$('avanzamento').hidden=!con.length;
-  $('riassunto').textContent=giochi.length?`${plur(ok,'gioco imbustato','giochi imbustati')} su ${num(con.length)}. In casa hai ${plur(tot,'bustina','bustine')}.`:'Collega la tua collezione BGG per cominciare.';
+  $('riassunto').textContent=giochi.length?`${plur(ok,'gioco imbustato','giochi imbustati')} su ${num(con.length)}. In casa hai ${plur(tot,'bustina','bustine')}.`:'Collega la collezione BGG o aggiungi un gioco per cominciare.';
   // menu delle misure
   const usate=ordina([...new Set(giochi.flatMap(g=>g.carte.filter(c=>c.valida).map(c=>c.f)))]);
   const vm=$('misura').value;$('misura').innerHTML='<option value="">Tutte le bustine</option>'+usate.map(f=>`<option value="${esc(f)}">${esc(voceF(f))}</option>`).join('');$('misura').value=usate.includes(vm)?vm:'';
@@ -289,7 +289,7 @@ function disegna(){
     const h=`<label class="sp"><input type="checkbox" id="sel-${esc(g.id)}" data-sel="${esc(g.id)}" ${sel.has(g.id)?'checked':''} ${puo?'':'disabled'} aria-label="Metti nel piano: ${esc(g.nome)}"></label><button class="apri" id="ap-${esc(g.id)}" data-apri="${esc(g.id)}" aria-haspopup="dialog">${copertina(g,modoVista==='blocchi')}<span class="tx"><b>${esc(g.nome)}</b><span class="sm dim">${qm?`${num(qm)} con questa bustina`:t?plur(t,'carta','carte'):g.stato==='scegli'?'più edizioni su BGG':g.vuoto?'nessuna carta da imbustare':'carte non indicate'}</span><span class="pill ${cl}">${st}</span></span></button>`;
     let n=schedine.get(g.id);if(!n){n=document.createElement('div');n.className='v';schedine.set(g.id,n)}
     if(n._h!==h){n._h=h;n.innerHTML=h}return n}));
-  $('vuota').hidden=!!lista.length;$('vuota').innerHTML=giochi.length?'Nessun gioco con questi filtri.':'Qui compariranno i tuoi giochi. <a href="#importa" style="color:var(--act)">Collega la collezione BGG</a> oppure aggiungine uno a mano.';
+  $('vuota').hidden=!!lista.length;$('vuota').innerHTML=giochi.length?'Nessun gioco con questi filtri.':'Qui compariranno i tuoi giochi. <a href="#importa" style="color:var(--act)">Collega la collezione BGG</a> oppure aggiungine uno con il pulsante qui sopra.';
   disegnaDock();if(aperto)disegnaGioco();
   const hm=['',...MARCHE,...new Set(miei.map(x=>x.marca).filter(m=>!MARCHE.includes(m)))].map(m=>`<option value="${esc(m)}">${esc(m||'Nessuna')}</option>`).join('');metti('pr-marca',hm);$('pr-marca').value=pref.marca;$('pr-lingua').value=pref.lingua;
   disegnaMisure(usate);
@@ -306,7 +306,7 @@ function disegna(){
   $('elenco-scorte').innerHTML=ordina([...new Set([...Object.keys(ho),...Object.keys(tutto)])]).map(f=>{const s=ho[f]||0,n=tutto[f]||0;
     return `<div class="m">${carta(f,s>0)}<div><b>${esc(nomeF(f))}</b><br><span class="dim">${n?`Per finire la collezione ne servono ${num(n)}${n>s?`, ne mancano ${num(n-s)}`:''}`:'Nessuna carta da imbustare'}</span></div><div class="n ${s<0?'bad':''}">${num(s)}<small>in casa</small></div><div class="az row"><button class="l" data-conta="${esc(f)}">Correggi il numero</button>${n?`<button class="l" data-vedi="${esc(f)}">Quali giochi la usano</button>`:''}</div></div>`}).join('')||'<p class="dim">Ancora niente: registra il primo pacchetto.</p>';
   $('s-storia').innerHTML=Object.entries(acq).sort((a,b)=>b[1].t-a[1].t).map(([id,a])=>`<div class="c g"><div><b>${a.n>0?'+':''}${num(a.n)}</b> ${esc(nomeF(a.f))}<br><span class="sm dim">${new Date(a.t).toLocaleDateString('it-IT')}${a.nota?', '+esc(a.nota):''}</span></div><button data-elim="${esc(id)}">Elimina</button></div>`).join('')||'<p class="dim">Nessun movimento.</p>';
-  if(bgg&&!$('esito').dataset.nuovo)$('esito').textContent=`Ultimo aggiornamento: ${new Date(bgg.t).toLocaleString('it-IT',{dateStyle:'long',timeStyle:'short'})}, ${plur(bgg.g.length,'gioco','giochi')}.`;
+  if(bgg?.t&&!$('esito').dataset.nuovo)$('esito').textContent=`Ultimo aggiornamento: ${new Date(bgg.t).toLocaleString('it-IT',{dateStyle:'long',timeStyle:'short'})}, ${plur(bgg.g.length,'gioco','giochi')}.`;
   if(attivo&&document.activeElement?.id!==attivo)$(attivo)?.focus({preventScroll:true});
 }
 
@@ -381,8 +381,9 @@ const salvaPref=()=>{pref={marca:$('pr-marca').value,lingua:$('pr-lingua').value
 $('pr-marca').onchange=salvaPref;$('pr-lingua').onchange=()=>salvaPref().then(()=>completa());
 $('lista').onchange=e=>{const id=e.target.dataset.sel;if(!id)return;e.target.checked?sel.add(id):sel.delete(id);selDopo()};
 $('sel-tutti').onclick=()=>{filtrati().forEach(g=>{if(g.stato==='da'||g.stato==='parte')sel.add(g.id)});selDopo()};
-$('doppioni').onclick=e=>{
-  const {unisci:da,con:a}=e.target.dataset;if(!da)return;const g=giochi.find(x=>x.id===a),m=mie[da];if(!g||!m)return;
+$('doppioni').onclick=e=>{const {unisci:da,con:a}=e.target.dataset;if(da)unisciGiochi(da,a)};
+function unisciGiochi(da,a){
+  const g=giochi.find(x=>x.id===a),m=mie[da];if(!g||!m)return;
   finestra(`<h2>Unire ${esc(g.nome)}?</h2><p>Resta il gioco di BGG, con le carte che hai inserito tu e quelle già imbustate. Le scorte non cambiano.</p><p class="dim">Se preferisci le misure di BGG, dopo usa Correggi le carte, Torna ai dati BGG.</p><div class="row"><button class="p" id="d-si">Unisci</button><button class="l" data-x>Annulla</button></div>`);
   $('d-si').onclick=async()=>{$('dlg').close();
     const u={nome:g.nome,c:{...copiaUso(a).c,...copiaUso(da).c}},carte=structuredClone(m.carte||[]);
@@ -395,7 +396,30 @@ $('doppioni').onclick=e=>{
   };
 };
 $('da-scegliere').lastElementChild.onclick=()=>{simDa=null;$('filtro').value='scegli';$('cerca').value=$('misura').value='';disegna()};
-$('nuovo').onclick=()=>modifica(null);
+$('nuovo').onclick=$('b-cerca').onclick=()=>cercaGioco();
+function cercaGioco(aMano){ // aMano: gioco già inserito a mano da collegare a BGG
+  finestra(`<h2>${aMano?`Collega ${esc(aMano.nome)} a BGG`:'Aggiungi un gioco'}</h2><form id="d-f"><label>Titolo del gioco, o il suo link su BGG<input id="d-q" maxlength="200" autocomplete="off" value="${esc(aMano?.nome||'')}"></label><div class="row" style="margin-top:12px"><button class="p" id="d-ok">Cerca</button><button type="button" class="l" data-x>Annulla</button></div></form><p id="d-err" class="bad" role="alert"></p><div id="d-ris" aria-live="polite"></div>${aMano?'':'<p class="sm dim">Non è su BGG? <button class="l sm" id="d-mano">Inseriscilo tutto a mano</button></p>'}`);
+  $('d-q').focus();if($('d-mano'))$('d-mano').onclick=()=>{const n=$('d-q').value.trim();$('dlg').close();modifica(null);if(!/^https?:/.test(n))$('d-nome').value=n};
+  const occupa=x=>$('dlg').querySelectorAll('button:not([data-x])').forEach(b=>b.disabled=x);
+  const scegli=async id=>{
+    if(giochi.some(g=>g.id===id&&!g.man)){$('dlg').close();return aMano?unisciGiochi(aMano.id,id):apriGioco(id)}
+    occupa(true);$('d-err').textContent='';
+    try{await api('POST','/api/gioco',{id});await db.ricarica()}catch(x){if($('d-err')){$('d-err').textContent=x.message;occupa(false)}return}
+    $('dlg').close();completa();if(aMano)unisciGiochi(aMano.id,id);else{apriGioco(id);toast('Gioco aggiunto.',()=>togliGioco(giochi.find(g=>g.id===id)))}
+  };
+  $('d-f').onsubmit=async e=>{e.preventDefault();const q=$('d-q').value.trim(),link=/boardgamegeek\.com\/boardgame(?:expansion)?\/(\d+)/i.exec(q);
+    if(link)return scegli(link[1]);
+    occupa(true);$('d-err').textContent='';$('d-ris').textContent='Cerco...';
+    try{const r=await api('GET','/api/cerca?q='+encodeURIComponent(q));if(!$('d-ris'))return;
+      $('d-ris').innerHTML=r.giochi.map(g=>`<div class="c g"><div><b>${esc(g.nome)}</b>${g.anno?` (${esc(g.anno)})`:''}${g.esp?'<br><span class="sm dim">espansione</span>':''}</div><button data-id="${esc(g.id)}">${giochi.some(x=>x.id===g.id)?(aMano?'Collega':'Apri'):aMano?'Collega':'Aggiungi'}</button></div>`).join('')+(r.completa?(r.giochi.length?'':'<p>Nessun gioco con questo titolo. Prova con il titolo originale o una parola sola.</p>'):`<p style="margin-top:12px">${r.giochi.length?'Non è tra questi? ':'Non lo trovo tra i giochi che il sito conosce già. '}<a style="color:var(--act)" target="_blank" rel="noopener noreferrer" href="https://boardgamegeek.com/geeksearch.php?action=search&objecttype=boardgame&q=${encodeURIComponent(q)}">Cercalo su BGG</a>, apri la pagina del gioco e incolla qui sopra il suo indirizzo. Non serve un account.</p>`);
+    }catch(x){if($('d-err')){$('d-err').textContent=x.message;$('d-ris').textContent=''}}
+    if($('dlg').open)occupa(false)};
+  $('d-ris').onclick=e=>{const id=e.target.dataset.id;if(id)scegli(id)};
+}
+async function togliGioco(g){
+  if(!g)return;try{await api('DELETE','/api/gioco',{id:g.id});await db.ricarica()}catch(x){return avviso(x.message)}
+  if(aperto===g.id)chiudiGioco();toast(`${g.nome} tolto dalla lista. Scorte e segni restano, se lo riaggiungi li ritrovi.`);
+}
 $('tutta-misura').onclick=()=>{
   const f=$('misura').value,gs=filtrati().map(g=>[g,g.carte.filter(c=>c.f===f&&c.valida&&!c.fatto)]).filter(x=>x[1].length);
   finestra(`<h2>Segnare tutte le carte ${esc(mm(f))}?</h2><p>${plur(gs.length,'gioco','giochi')}. Le scorte non cambiano.</p><div class="row"><button class="p" id="d-si">Segna tutte</button><button class="l" data-x>Annulla</button></div>`);
@@ -429,7 +453,7 @@ async function importa(testo){
   // un errore di rete su BGG non deve cancellare misure già note
   const vecchi=new Map((bgg?.g||[]).map(x=>[x.id,x])),persi=new Set((d.errori||[]).map(String));
   for(const x of g)if(persi.has(x.id)&&vecchi.has(x.id))x.carte=vecchi.get(x.id).carte;
-  const ids=new Set(g.map(x=>x.id)),nuovi=g.filter(x=>!vecchi.has(x.id)),via=[...vecchi.values()].filter(x=>!ids.has(x.id)),primo=!bgg;
+  const ids=new Set(g.map(x=>x.id)),nuovi=g.filter(x=>!vecchi.has(x.id)),via=[...vecchi.values()].filter(x=>!ids.has(x.id)&&!x.agg),primo=!bgg;
   try{await api('POST','/api/importa',{g});await db.ricarica()}catch(e){return err(e.message)}
   $('incolla').value='';$('esito').dataset.nuovo=1;
   const el=a=>a.map(x=>esc(x.nome)).join(', ');
@@ -440,7 +464,7 @@ $('file').onchange=async()=>{
   const f=$('file').files[0];if(!f)return;
   const err=t=>{$('esito').dataset.nuovo=1;$('esito').innerHTML=`<p class="bad">${esc(t)}</p>`};
   let d;try{d=leggiCollezione(await testoDi(f))}catch(e){return err(e.message)}finally{$('file').value=''}
-  const vecchi=new Map((bgg?.g||[]).map(x=>[x.id,x])),ids=new Set(d.giochi.map(x=>x.id)),nuovi=d.giochi.filter(x=>!vecchi.has(x.id)),via=[...vecchi.values()].filter(x=>!ids.has(x.id));
+  const vecchi=new Map((bgg?.g||[]).map(x=>[x.id,x])),ids=new Set(d.giochi.map(x=>x.id)),nuovi=d.giochi.filter(x=>!vecchi.has(x.id)),via=[...vecchi.values()].filter(x=>!ids.has(x.id)&&!x.agg);
   const el=a=>a.slice(0,15).map(x=>esc(x.nome)).join(', ')+(a.length>15?` e altri ${a.length-15}`:'');
   finestra(`<h2>${plur(d.giochi.length,'gioco','giochi')} nel file</h2>${bgg?`<p>Già presenti: ${num(d.giochi.length-nuovi.length)}, restano come sono.</p>${nuovi.length?`<p><b>Da aggiungere (${nuovi.length}):</b> ${el(nuovi)}</p>`:'<p>Nessun gioco nuovo.</p>'}${via.length?`<p class="bad"><b>Da togliere (${via.length}):</b> ${el(via)}. Non sono nel file: se è incompleto, annulla.</p>`:''}`:''}${d.doppie?`<p class="dim">${plur(d.doppie,'copia ripetuta unita','copie ripetute unite')}.</p>`:''}${d.scartati?`<p class="dim">${plur(d.scartati,'voce ignorata perché non posseduta','voci ignorate perché non possedute')}.</p>`:''}<div class="row"><button class="p" id="d-imp">Importa</button><button class="l" data-x>Annulla</button></div>`);
   $('d-imp').onclick=async()=>{$('dlg').close();
@@ -482,7 +506,7 @@ function unisci(x){
   for(const o of [...Object.values(ver),...Object.values(x.schede)])for(const k of ['img','sq'])if(/\/pic1657689\./.test(o[k]||''))o[k]='';
   if(x.collezione)d['bgg/collezione']={t:x.collezione.t,g:x.collezione.giochi.map(g=>{
     const m=x.misure[g.id],set=x.edizioni[g.id]||(m?.length?[{id:'0',nome:'',carte:m}]:null),s=x.schede[g.id]||{};
-    return {id:g.id,nome:g.nome,ed:g.ed,img:s.img,sq:s.sq,v:s.v,...(set?.length?{set}:{nota:g.nota||'',carte:g.carte||[]})};
+    return {id:g.id,nome:g.nome,ed:g.ed,agg:g.agg,letto:!!(x.edizioni[g.id]||m),img:s.img,sq:s.sq,v:s.v,...(set?.length?{set}:{nota:g.nota||'',carte:g.carte||[]})};
   })};
   return d;
 }
@@ -504,7 +528,7 @@ function archivio(){
 document.addEventListener('visibilitychange',()=>{if(!document.hidden&&db?.vecchio()&&!$('dlg').open&&!inCorso)db.ricarica().catch(()=>{})});
 
 /* ---------- aggiornamento da BGG ---------- */
-let inCorso=false;
+let inCorso=false, ancora=false;
 // Se un altro iscritto sta leggendo da BGG si aspetta un tempo casuale, così i turni si alternano.
 const attesaTurno=m=>m.occupato?1500+Math.random()*3000:1000;
 const pausa=ms=>new Promise(r=>setTimeout(r,ms));
@@ -529,9 +553,9 @@ function esitoMisure(m,salta){
   if(t){$('esito').dataset.nuovo=1;$('esito').insertAdjacentHTML('beforeend',`<p class="bad">${t}</p>`)}
 }
 async function completa(){ // misure mancanti dopo un'importazione, o rimaste a metà
-  if(inCorso)return;inCorso=true;$('b-aggiorna').disabled=$('file').disabled=true;const stato=t=>$('b-stato').textContent=t;
+  if(inCorso){ancora=true;return}inCorso=true;$('b-aggiorna').disabled=$('file').disabled=true;if(aperto)disegnaGioco();const stato=t=>$('b-stato').textContent=t;
   try{const {m,salta}=await misure(stato);await db.ricarica();stato('');esitoMisure(m,salta)}catch(e){stato(e.message)}
-  inCorso=false;$('b-aggiorna').disabled=$('file').disabled=false;
+  inCorso=false;$('b-aggiorna').disabled=$('file').disabled=false;if(aperto)disegnaGioco();if(ancora){ancora=false;completa()}
 }
 async function aggiorna(da_solo){
   if(inCorso||!conToken||!io.bgg)return;
@@ -548,7 +572,7 @@ async function aggiorna(da_solo){
       $('esito').innerHTML=`<p><b>Collezione aggiornata: ${plur(c.totale,'gioco','giochi')}.</b></p>${c.primo?'':`<p>Aggiunti: ${el(c.aggiunti)}.</p><p>Tolti: ${el(c.tolti)}.</p>`}`}
     esitoMisure(m,salta);
   }catch(e){stato(e.message)}
-  inCorso=false;$('b-aggiorna').disabled=$('file').disabled=false;
+  inCorso=false;$('b-aggiorna').disabled=$('file').disabled=false;if(aperto)disegnaGioco();if(ancora){ancora=false;completa()}
 }
 $('b-aggiorna').onclick=()=>io.bgg?aggiorna():$('b-nome').focus();
 $('f-bgg').onsubmit=async e=>{e.preventDefault();const bggN=$('b-nome').value.trim();try{await api('PUT','/api/bgg',{bgg:bggN});io.bgg=bggN;toast('Nome utente BGG salvato.');aggiorna()}catch(x){$('b-stato').textContent=x.message}};
