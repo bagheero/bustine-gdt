@@ -1,0 +1,14 @@
+{
+  "name": "Bustine e giochi",
+  "short_name": "Bustine",
+  "lang": "it",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#2d2368",
+  "theme_color": "#2d2368",
+  "icons": [
+    { "src": "/icona-192.png", "sizes": "192x192", "type": "image/png" },
+    { "src": "/icona-512.png", "sizes": "512x512", "type": "image/png" },
+    { "src": "/icona-piena.png", "sizes": "512x512", "type": "image/png", "purpose": "maskable" }
+  ]
+}
