@@ -17,6 +17,10 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS misure (id TEXT PRIMARY KEY, t INTEGER NOT NULL, carte TEXT NOT NULL, nota TEXT NOT NULL DEFAULT '')`,
   // Tutti i set di un gioco (edizioni ed extra). "misure" resta per i giochi letti prima, che avevano un set solo.
   `CREATE TABLE IF NOT EXISTS edizioni (id TEXT PRIMARY KEY, t INTEGER NOT NULL, dati TEXT NOT NULL)`,
+  // Copertina ed elenco delle versioni di ogni gioco, e dettagli delle versioni scelte.
+  `CREATE TABLE IF NOT EXISTS schede (id TEXT PRIMARY KEY, t INTEGER NOT NULL, dati TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS versioni (id TEXT PRIMARY KEY, gioco TEXT NOT NULL, t INTEGER NOT NULL, dati TEXT NOT NULL)`,
+  `CREATE INDEX IF NOT EXISTS versioni_gioco ON versioni (gioco)`,
 ];
 
 class Errore extends Error {
@@ -95,8 +99,8 @@ const decodifica = s => s.replace(/&(#x[0-9a-f]+|#\d+|amp|lt|gt|quot|apos);/gi, 
 const attributo = (t, nome) => { const m = new RegExp('\\b' + nome + '="([^"]*)"').exec(t); return m ? decodifica(m[1]).trim() : ''; };
 const breve = (x, n) => String(x ?? '').trim().slice(0, n);
 const vEdizione = e => { // edizione posseduta, come indicata nella collezione BGG
-  const r = { nome: breve(e?.nome, 150), anno: /^\d{4}$/.test(String(e?.anno ?? '')) ? String(e.anno) : '', lingua: breve(e?.lingua, 150), editore: breve(e?.editore, 200) };
-  return r.nome || r.anno || r.lingua || r.editore ? r : undefined;
+  const r = { nome: breve(e?.nome, 150), anno: /^\d{4}$/.test(String(e?.anno ?? '')) ? String(e.anno) : '', lingua: breve(e?.lingua, 150), editore: breve(e?.editore, 200), ...(/^\d{1,9}$/.test(String(e?.id ?? '')) && { id: String(e.id) }) };
+  return r.id || r.nome || r.anno || r.lingua || r.editore ? r : undefined;
 };
 export function leggiCollezione(xml) {
   const giochi = new Map();
@@ -107,7 +111,7 @@ export function leggiCollezione(xml) {
     if (!id || !nome) continue;
     const v = /<version>([\s\S]*?)<\/version>/.exec(pezzo)?.[1] || '';
     const tag = (n, extra = '') => [...v.matchAll(new RegExp('<' + n + '\\b[^>]*>', 'g'))].map(m => m[0]).filter(t => t.includes(extra)).map(t => attributo(t, 'value'));
-    const ed = v && vEdizione({ nome: tag('name', 'type="primary"')[0], anno: tag('yearpublished')[0], lingua: tag('link', 'type="language"').join(', '), editore: tag('link', 'type="boardgamepublisher"').join(', ') });
+    const ed = v && vEdizione({ id: /<item\b[^>]*\bid="(\d+)"/.exec(v)?.[1], nome: tag('name', 'type="primary"')[0], anno: tag('yearpublished')[0], lingua: tag('link', 'type="language"').join(', '), editore: tag('link', 'type="boardgamepublisher"').join(', ') });
     if (!giochi.has(id) || (ed && !giochi.get(id).ed)) giochi.set(id, { id, nome: decodifica(nome).trim().slice(0, 200), ...(ed && { ed }) });
   }
   return [...giochi.values()];
@@ -117,6 +121,17 @@ export function leggiSet(dati) {
     id: /^\d+$/.test(String(s.objectid)) ? String(s.objectid) : 'n' + i, nome: breve(s.name, 200), ...(s.notes && { note: breve(s.notes, 500) }), ...(s.addon && { extra: true }),
     carte: s.cardTypes.slice(0, 60).map(c => ({ nome: breve(c.name || 'Carte', 120), n: parseInt(c.quantity, 10) || 0, w: parseFloat(c.width) || 0, h: parseFloat(c.height) || 0, ...(c.quantity_note && { nota: breve(c.quantity_note, 200) }) })),
   }));
+}
+const immagine = u => (/^https:\/\/cf\.geekdo-images\.com\/[^\s"'<>]+$/.test(String(u)) ? String(u) : '');
+const figure = i => ({ img: immagine(i?.images?.previewthumb) || immagine(i?.imageurl), sq: immagine(i?.images?.square200) || immagine(i?.images?.square) });
+const nomi = l => (Array.isArray(l) ? l : []).map(x => breve(x?.name, 80)).filter(Boolean).join(', ').slice(0, 200);
+export function leggiScheda(d) {
+  const v = (d?.item?.links?.boardgameversion || []).filter(x => /^\d+$/.test(String(x?.objectid))).slice(0, 300).map(x => [String(x.objectid), breve(x.name, 120)]);
+  return { ...figure(d?.item), v };
+}
+export function leggiVersione(d) {
+  const i = d?.item || {}, nome = /\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*$/.exec(String(i.name || ''))?.[1] || i.name;
+  return { ...figure(i), nome: breve(typeof i.versionname === 'string' && i.versionname ? i.versionname : nome, 150), anno: /^[1-9]\d{3}$/.test(String(i.yearpublished)) ? String(i.yearpublished) : '', lingua: nomi(i.links?.language), editore: nomi(i.links?.boardgamepublisher) };
 }
 const agente = 'BustineEGiochi/1.0 (personal card sleeve tracker)';
 
@@ -151,42 +166,64 @@ async function aggiornaMisure(env, u, salta) {
   const { results } = await env.DB.prepare(`SELECT id FROM edizioni WHERE id IN (SELECT value FROM json_each(?1)) AND (dati <> '[]' OR t > ?2)
     UNION SELECT id FROM misure WHERE id IN (SELECT value FROM json_each(?1)) AND nota = '' AND (carte <> '[]' OR t > ?2)`).bind(JSON.stringify(ids), Date.now() - 30 * GIORNO).all();
   const fatti = new Set([...results.map(r => r.id), ...salta]);
-  const da = ids.filter(id => !fatti.has(id)), falliti = [], salva = [];
+  return leggiPochi(env, ids.filter(id => !fatti.has(id)), id => `cardsetsbygame?objectid=${id}`, (id, d) => env.DB.prepare('INSERT INTO edizioni (id, t, dati) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET t = excluded.t, dati = excluded.dati').bind(id, Date.now(), JSON.stringify(leggiSet(d))));
+}
+async function leggiPochi(env, da, indirizzo, salvaUno) {
+  const falliti = [], salva = [];
   let bloccato = false;
   for (const [i, id] of da.slice(0, PER_GIRO).entries()) {
     if (i) await attesa(1000);
     try {
-      const r = await fetch(`${env.GEEKDO_URL || 'https://api.geekdo.com'}/api/cardsetsbygame?objectid=${id}`, { headers: { accept: 'application/json', 'user-agent': agente } });
+      const r = await fetch(`${env.GEEKDO_URL || 'https://api.geekdo.com'}/api/${indirizzo(id)}`, { headers: { accept: 'application/json', 'user-agent': agente } });
       if (r.status === 401 || r.status === 403 || r.status === 429) { bloccato = true; break; }
       if (!r.ok) { falliti.push(id); continue; }
-      salva.push(env.DB.prepare('INSERT INTO edizioni (id, t, dati) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET t = excluded.t, dati = excluded.dati').bind(id, Date.now(), JSON.stringify(leggiSet(await r.json()))));
+      salva.push(salvaUno(id, await r.json()));
     } catch { falliti.push(id); }
   }
   if (salva.length) await env.DB.batch(salva);
   return { mancano: da.length - salva.length - falliti.length, falliti, bloccato };
 }
+async function aggiornaSchede(env, u, salta) {
+  const c = await env.DB.prepare('SELECT giochi FROM collezioni WHERE utente = ?').bind(u.id).first();
+  if (!c) return { mancano: 0, falliti: [] };
+  const ids = JSON.parse(c.giochi).map(g => g.id);
+  // L'elenco delle edizioni cresce nel tempo: si rilegge dopo 180 giorni.
+  const { results } = await env.DB.prepare('SELECT id FROM schede WHERE id IN (SELECT value FROM json_each(?)) AND t > ?').bind(JSON.stringify(ids), Date.now() - 180 * GIORNO).all();
+  const fatti = new Set([...results.map(r => r.id), ...salta]);
+  return leggiPochi(env, ids.filter(id => !fatti.has(id)), id => `geekitems?objecttype=thing&objectid=${id}`, (id, d) => env.DB.prepare('INSERT INTO schede (id, t, dati) VALUES (?, ?, ?) ON CONFLICT(id) DO UPDATE SET t = excluded.t, dati = excluded.dati').bind(id, Date.now(), JSON.stringify(leggiScheda(d))));
+}
+async function aggiornaVersioni(env, u, coppie, salta) {
+  // Si leggono solo versioni di giochi della propria collezione.
+  const c = await env.DB.prepare('SELECT giochi FROM collezioni WHERE utente = ?').bind(u.id).first();
+  const miei = new Map(c ? JSON.parse(c.giochi).map(g => [g.id, g.ed?.id]) : []);
+  const chieste = new Map();
+  for (const [g, v] of coppie) if (miei.has(String(g)) && /^\d{1,9}$/.test(String(v))) chieste.set(String(v), String(g));
+  const { results } = await env.DB.prepare('SELECT id FROM versioni WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify([...chieste.keys()])).all();
+  const fatti = new Set([...results.map(r => r.id), ...salta]);
+  let da = [...chieste.keys()].filter(v => !fatti.has(v));
+  const gruppo = da.slice(0, PER_GIRO * 3);
+  const schede = await env.DB.prepare('SELECT id, dati FROM schede WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify(gruppo.map(v => chieste.get(v)))).all();
+  const note = new Map(schede.results.map(r => [r.id, new Set(JSON.parse(r.dati).v.map(x => x[0]))]));
+  const estranee = new Set(gruppo.filter(v => !note.get(chieste.get(v))?.has(v) && miei.get(chieste.get(v)) !== v));
+  da = da.filter(v => !estranee.has(v));
+  const r = await leggiPochi(env, da, v => `geekitems?objecttype=version&objectid=${v}`, (v, d) => env.DB.prepare('INSERT INTO versioni (id, gioco, t, dati) VALUES (?, ?, ?, ?) ON CONFLICT(id) DO UPDATE SET t = excluded.t, dati = excluded.dati').bind(v, chieste.get(v), Date.now(), JSON.stringify(leggiVersione(d))));
+  return { ...r, falliti: [...r.falliti, ...estranee] };
+}
 
+// Tutto è già JSON nel database: si unisce il testo senza rileggerlo, per restare nei limiti di CPU del piano gratuito.
 async function tuttiIDati(env, u) {
-  const [docs, col] = await env.DB.batch([
-    env.DB.prepare('SELECT percorso, corpo FROM documenti WHERE utente = ?').bind(u.id),
+  const miei = `SELECT json_extract(j.value, '$.id') FROM collezioni c, json_each(c.giochi) j WHERE c.utente = ?`;
+  const [docs, col, edi, mis, sch, ver] = await env.DB.batch([
+    env.DB.prepare('SELECT percorso AS id, corpo AS dati FROM documenti WHERE utente = ?').bind(u.id),
     env.DB.prepare('SELECT t, giochi FROM collezioni WHERE utente = ?').bind(u.id),
+    env.DB.prepare(`SELECT id, dati FROM edizioni WHERE id IN (${miei})`).bind(u.id),
+    env.DB.prepare(`SELECT id, carte AS dati FROM misure WHERE id IN (${miei})`).bind(u.id),
+    env.DB.prepare(`SELECT id, dati FROM schede WHERE id IN (${miei})`).bind(u.id),
+    env.DB.prepare(`SELECT id, dati FROM versioni WHERE gioco IN (${miei})`).bind(u.id),
   ]);
-  const documenti = Object.fromEntries(docs.results.map(d => [d.percorso, JSON.parse(d.corpo)]));
-  if (col.results[0]) {
-    const giochi = JSON.parse(col.results[0].giochi);
-    const ids = JSON.stringify(giochi.map(g => g.id));
-    const [nuove, vecchie] = await env.DB.batch([
-      env.DB.prepare('SELECT id, dati FROM edizioni WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
-      env.DB.prepare('SELECT id, carte FROM misure WHERE id IN (SELECT value FROM json_each(?))').bind(ids),
-    ]);
-    const m = new Map(vecchie.results.map(r => { const carte = JSON.parse(r.carte); return [r.id, carte.length ? [{ id: '0', nome: '', carte }] : []]; }));
-    for (const r of nuove.results) m.set(r.id, JSON.parse(r.dati));
-    documenti['bgg/collezione'] = { t: col.results[0].t, g: giochi.map(g => {
-      const set = m.get(g.id);
-      return { id: g.id, nome: g.nome, ...(g.ed && { ed: g.ed }), ...(set?.length ? { set } : { nota: g.nota || '', carte: g.carte || [] }) };
-    }) };
-  }
-  return documenti;
+  const mappa = r => '{' + r.results.map(x => JSON.stringify(x.id) + ':' + x.dati).join(',') + '}';
+  const c = col.results[0];
+  return `{"documenti":${mappa(docs)},"collezione":${c ? `{"t":${Number(c.t)},"giochi":${c.giochi}}` : 'null'},"edizioni":${mappa(edi)},"misure":${mappa(mis)},"schede":${mappa(sch)},"versioni":${mappa(ver)}}`;
 }
 
 /* ---------- richieste ---------- */
@@ -241,10 +278,10 @@ async function gestisci(req, env, url) {
   }
   if (u.provvisoria) throw new Errore(403, 'provvisoria', 'Scegli prima una password tua.');
 
-  if (via === 'GET /api/dati') return json({ documenti: await tuttiIDati(env, u) });
+  if (via === 'GET /api/dati') return new Response(await tuttiIDati(env, u), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
   if (url.pathname === '/api/documento') {
     const p = url.searchParams.get('p') || '';
-    if (!/^(mie|uso|acquisti|piano|scelte)\/[A-Za-z0-9_-]{1,80}$/.test(p)) throw new Errore(400, 'percorso', 'Percorso non valido.');
+    if (!/^(mie|uso|acquisti|piano|scelte|bustine)\/[A-Za-z0-9_-]{1,80}$/.test(p)) throw new Errore(400, 'percorso', 'Percorso non valido.');
     if (req.method === 'PUT') {
       const testo = JSON.stringify(await corpo(req));
       if (testo.length > 60000) throw new Errore(413, 'grande', 'Troppi dati.');
@@ -266,9 +303,11 @@ async function gestisci(req, env, url) {
     return json({ ok: true });
   }
   if (via === 'POST /api/bgg/collezione') return json(await aggiornaCollezione(env, u));
-  if (via === 'POST /api/bgg/misure') {
-    const salta = (await corpo(req)).salta;
-    return json(await aggiornaMisure(env, u, (Array.isArray(salta) ? salta : []).slice(0, 2000).map(String)));
+  if (['POST /api/bgg/misure', 'POST /api/bgg/schede', 'POST /api/bgg/versioni'].includes(via)) {
+    const d = await corpo(req), salta = (Array.isArray(d.salta) ? d.salta : []).slice(0, 2000).map(String);
+    if (via.endsWith('misure')) return json(await aggiornaMisure(env, u, salta));
+    if (via.endsWith('schede')) return json(await aggiornaSchede(env, u, salta));
+    return json(await aggiornaVersioni(env, u, (Array.isArray(d.coppie) ? d.coppie : []).filter(Array.isArray).slice(0, 2000), salta));
   }
   if (via === 'POST /api/importa') { // file o copia e incolla: vale solo per chi importa
     const d = await corpo(req);

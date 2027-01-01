@@ -46,7 +46,7 @@ function daXml(testo) {
   return nodi.map(e => {
     const own = e.querySelector('status')?.getAttribute('own');
     return { id: e.getAttribute('objectid') || '', nome: (e.querySelector('name')?.textContent || '').trim(), own: own == null || own === '1',
-      ed: { nome: val(e, 'version > item > name[type="primary"]'), anno: val(e, 'version > item > yearpublished'), lingua: val(e, 'version > item > link[type="language"]'), editore: val(e, 'version > item > link[type="boardgamepublisher"]') } };
+      ed: { id: e.querySelector('version > item')?.getAttribute('id') || '', nome: val(e, 'version > item > name[type="primary"]'), anno: val(e, 'version > item > yearpublished'), lingua: val(e, 'version > item > link[type="language"]'), editore: val(e, 'version > item > link[type="boardgamepublisher"]') } };
   });
 }
 

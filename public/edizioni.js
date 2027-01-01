@@ -45,3 +45,23 @@ export function risolvi(g, scelta) {
   }
   return r(null, 'manca');
 }
+
+/* ---------- versioni BGG (per copertina e nome dell'edizione) ---------- */
+export const linguaDi = nome => lingueIn(pulisci(nome));
+
+// Cerca nell'elenco [[id, nome]] la versione che corrisponde alla copia indicata nella collezione.
+export function trovaVersione(elenco, ed) {
+  if (!ed || !elenco?.length) return '';
+  if (ed.id) return String(ed.id);
+  const uguale = ed.nome && elenco.filter(([, n]) => pulisci(n) === pulisci(ed.nome));
+  if (uguale?.length === 1) return uguale[0][0];
+  const mie = lingueIn(pulisci(ed.lingua));
+  let c = mie.length === 1 ? elenco.filter(([, n]) => linguaDi(n).includes(mie[0])) : [];
+  if (c.length > 1) {
+    const r = c.filter(([, n]) => (ed.anno && pulisci(n).includes(' ' + ed.anno + ' ')) || (ed.editore && pulisci(n).includes(pulisci(ed.editore))));
+    if (r.length) c = r;
+  }
+  return c.length === 1 ? c[0][0] : '';
+}
+// Prima versione in una certa lingua: serve solo per mostrare una copertina plausibile.
+export const perLingua = (elenco, lingua) => (lingua && elenco?.find(([, n]) => linguaDi(n).includes(lingua))?.[0]) || '';

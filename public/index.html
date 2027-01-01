@@ -5,18 +5,18 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bustine e giochi</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Rubik:wght@400;500;700&display=swap">
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#fff,#101a1d);--ink:light-dark(#14262b,#e8f0f0);--dim:light-dark(#50656b,#a3b7bb);--line:light-dark(#d5dfe0,#2b3d42);--soft:light-dark(#eef4f3,#19282c);--top:light-dark(#0d4f5c,#0a3a44);--act:light-dark(#0d5f6e,#ffc93c);--on:light-dark(#fff,#14262b);--yel:#ffc93c;--bad:light-dark(#b8320f,#ff9270)}
+:root{color-scheme:light dark;--bg:light-dark(#fff,#131022);--ink:light-dark(#1d1836,#f1eefb);--dim:light-dark(#5f5978,#aca5c8);--line:light-dark(#e3dff0,#342d52);--soft:light-dark(#f4f2fb,#1f1a34);--top:light-dark(#2d2368,#211a4b);--act:light-dark(#45359c,#bdb0ff);--on:light-dark(#fff,#1d1836);--yel:#ffc53d;--ok:light-dark(#1a7a50,#6fd6a3);--okb:light-dark(#ddf4e8,#173a2b);--bad:light-dark(#b93a14,#ff9d7d);--badb:light-dark(#ffe9e1,#44231a);--yelb:light-dark(#fff1cf,#40330f);--yeli:light-dark(#6e4d00,#ffd778)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Rubik,system-ui,sans-serif;overflow-x:clip}
+body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Lexend,system-ui,sans-serif;overflow-x:clip}
 h1,h2,h3,p{margin:0}h1{font-size:clamp(32px,6vw,44px);line-height:1.05}h2{font-size:24px;line-height:1.2}
 .w{max-width:1100px;margin:auto;padding-inline:16px}
 button,input,select,textarea{font:inherit;color:inherit}
-button{min-height:44px;padding:8px 16px;border:1px solid var(--act);border-radius:8px;background:none;color:var(--act);font-weight:500;cursor:pointer}
-button.p{background:var(--act);color:var(--on)}button.l{border:0;padding:8px;text-decoration:underline;text-underline-offset:3px}
-input,select,textarea{min-height:44px;width:100%;padding:8px 12px;border:1px solid var(--dim);border-radius:8px;background:var(--bg)}
+button{min-height:44px;padding:8px 18px;border:1.5px solid var(--act);border-radius:22px;background:none;color:var(--act);font-weight:500;cursor:pointer}
+button.p{background:var(--act);color:var(--on)}button:disabled{opacity:.45;cursor:default}button:hover:not(:disabled){box-shadow:inset 0 0 0 99px #7f7f7f22}button.l{border:0;padding:8px;text-decoration:underline;text-underline-offset:3px}
+input,select,textarea{min-height:44px;width:100%;padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg)}input:hover,select:hover,textarea:hover{border-color:var(--dim)}
 input[type=checkbox],input[type=radio]{width:22px;height:22px;min-height:0;accent-color:var(--act);margin:0;flex:none}
 :focus-visible{outline:3px solid var(--yel);outline-offset:2px}
 .dim{color:var(--dim)}.bad{color:var(--bad)}.sm{font-size:14px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
@@ -27,17 +27,31 @@ details summary{min-height:44px;padding:10px 0;cursor:pointer;color:var(--act);f
 </head>
 <body>
 <style>
-header{background:var(--top);color:#fff;padding-top:24px}
-header p{margin-top:8px;color:#cfe3e4}
-nav{display:flex;gap:2px;margin-top:20px;overflow-x:auto}
-nav a{flex:1 0 auto;text-align:center;padding:12px 10px;color:#fff;text-decoration:none;font-weight:500;border-radius:8px 8px 0 0}
+header{background:var(--top);color:#fff;padding-top:20px}
+header h1{font-weight:700;letter-spacing:-.02em}
+#v-account{color:#fff;padding:12px 0;flex:none}
+#riassunto{margin-top:6px;color:#d8d2f5}
+#avanzamento{height:10px;border-radius:5px;background:#ffffff2b;margin-top:14px;overflow:hidden}#avanzamento i{display:block;height:100%;border-radius:5px;background:var(--yel);transition:width .4s}
+nav{display:flex;gap:4px;margin-top:18px}
+nav a{display:flex;gap:8px;align-items:center;padding:12px 18px;color:#fff;text-decoration:none;font-weight:500;border-radius:14px 14px 0 0}
 nav a[aria-current]{background:var(--bg);color:var(--ink)}
-main{padding-block:24px 120px}section>*+*{margin-top:18px}
+nav svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
+main{padding-block:24px 190px}section>*+*{margin-top:18px}
+@media(max-width:700px){header{padding-bottom:18px}
+nav{position:fixed;inset:auto 0 0;z-index:6;margin:0;gap:0;background:var(--bg);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+nav a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;color:var(--dim);border-radius:12px}nav a[aria-current]{background:var(--soft);color:var(--act)}}
 </style>
 <header id="testata" hidden><div class="w">
-  <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h1>Bustine e giochi</h1><a id="v-account" href="#account" style="color:#fff;padding:12px 0">Account</a></div>
+  <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h1>Bustine e giochi</h1><a id="v-account" href="#account">Account</a></div>
   <p id="riassunto" aria-live="polite">Carico i tuoi dati...</p>
-  <nav aria-label="Sezioni"><a href="#giochi">Giochi</a><a href="#piano">Piano</a><a href="#misure">Misure</a><a href="#scorte">Scorte</a><a href="#importa">BGG</a></nav>
+  <div id="avanzamento" aria-hidden="true"><i style="width:0"></i></div>
+  <nav aria-label="Sezioni">
+    <a href="#giochi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>Giochi</a>
+    <a href="#piano"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l2 2 3-4M3 17l2 2 3-4M12 6h9M12 17h9"/></svg>Piano</a>
+    <a href="#misure"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M9 7h6M9 11h6"/></svg>Misure</a>
+    <a href="#scorte"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg>Scorte</a>
+    <a href="#importa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2M20 4v5h-5M4 20v-5h5"/></svg>BGG</a>
+  </nav>
 </div></header>
 <style>
 #ingresso{min-height:100vh;background:var(--top);color:#fff;display:grid;place-items:center;padding:24px 16px}
@@ -63,34 +77,47 @@ main{padding-block:24px 120px}section>*+*{margin-top:18px}
 
 <style>
 .f{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.modo{border:0;margin:0;padding:12px;background:var(--soft);border-radius:8px;display:flex;flex-wrap:wrap;gap:8px 20px}
-.modo legend{float:left;font-weight:500;padding:0}.modo label{display:flex;gap:8px;align-items:center}
-.g{border-top:1px solid var(--line)}.g>.t{display:flex;align-items:center;gap:8px}
-.t label{padding:12px 6px 12px 0;display:flex}
-.t button{flex:1;border:0;color:var(--ink);text-align:left;padding:12px 0;display:flex;justify-content:space-between;gap:12px;align-items:center}
-.t b{font-weight:500;display:block}.stato{font-size:14px;text-align:right;flex:none;max-width:42%}
-.corpo{padding:0 0 16px 28px}
-.c{display:flex;gap:14px;align-items:center;padding:8px 0}.c>div{flex:1}
-.k{flex:none;border:2px solid var(--dim);border-radius:4px;display:block}
-.k.ok{background:var(--yel);border-color:var(--yel)}
-#barra{position:fixed;inset:auto 0 0;background:var(--top);color:#fff;padding:12px 16px calc(12px + env(safe-area-inset-bottom,0px));z-index:5}
+.nota{display:flex;gap:12px;align-items:center;justify-content:space-between;background:var(--yelb);color:var(--yeli);border-radius:14px;padding:12px 16px}.nota button{flex:none;color:inherit;border-color:currentColor}
+.c{display:flex;gap:14px;align-items:center;padding:10px 0}.c>div{flex:1}.g{border-top:1px solid var(--line)}
+.k{flex:none;border:2px solid var(--dim);border-radius:4px;display:block}.k.ok{background:var(--yel);border-color:var(--yel)}
+#filtro-att{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
+.chip{display:inline-flex;align-items:center;background:var(--act);color:var(--on);border-radius:22px;padding-left:18px;font-weight:500}
+.chip button{border:0;color:inherit;padding:0;width:44px;font-size:18px}
+.vista{display:flex;border:1.5px solid var(--line);border-radius:22px;padding:2px;flex:none}.vista button{border:0;min-height:40px;width:48px;padding:0;color:var(--dim);display:grid;place-items:center}.vista button[aria-pressed=true]{background:var(--soft);color:var(--act)}.vista svg{width:20px;height:20px;fill:currentColor}
+.cop{display:grid;place-items:center;background:var(--soft);color:var(--act);overflow:hidden;font-weight:700;border-radius:10px;flex:none}.cop img{width:100%;height:100%;object-fit:cover;display:block}
+.v{position:relative}.v .apri{display:flex;width:100%;border:0;color:var(--ink);text-align:left;font-weight:400}
+.v .sp{display:grid;place-items:center;width:44px;height:44px;cursor:pointer}
+.v b{font-weight:600;overflow-wrap:anywhere}.v .tx{display:grid;gap:3px;justify-items:start}
+.pill{display:inline-block;border-radius:12px;padding:2px 10px;font-size:13px;font-weight:500;background:var(--soft);color:var(--dim)}.pill.ok{background:var(--okb);color:var(--ok)}.pill.pr{background:var(--yelb);color:var(--yeli)}.pill.ma{background:var(--badb);color:var(--bad)}
+.elenco .v{display:flex;align-items:center;border-top:1px solid var(--line)}.elenco .apri{align-items:center;gap:14px;padding:10px 4px;border-radius:12px}.elenco .cop{width:60px;height:60px}.elenco .tx{flex:1}
+.blocchi{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:16px}
+.blocchi .apri{flex-direction:column;align-items:stretch;gap:10px;padding:0 0 10px;border-radius:16px;height:100%}.blocchi .cop{aspect-ratio:1;width:100%;border-radius:16px;font-size:40px}
+.blocchi .apri:hover .cop{outline:3px solid var(--yel)}.blocchi .sp{position:absolute;top:6px;left:6px;z-index:1;background:var(--bg);border-radius:12px}.blocchi .tx{padding-inline:4px}
+#basso{position:fixed;inset:auto 0 0;z-index:5;pointer-events:none;display:flex;flex-direction:column;gap:8px}#basso>*{pointer-events:auto}
+@media(max-width:700px){#basso{bottom:calc(66px + env(safe-area-inset-bottom,0px))}}
+#dock{display:flex;gap:8px;justify-content:flex-end;padding:0 16px 8px;pointer-events:none}
+#dock>div{pointer-events:auto;display:flex;align-items:center;background:var(--bg);border:2px solid var(--act);border-radius:14px;box-shadow:0 4px 14px #0004;max-width:220px}
+#dock button{border:0;padding:0;color:var(--ink);border-radius:12px}#dock .ri{display:flex;align-items:center;gap:8px;padding:3px;min-width:0}#dock .ri span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+#dock .cop{width:42px;height:42px}#dock .ch{width:36px;flex:none;color:var(--dim)}
+@media(max-width:700px){#dock .ri span:last-child{display:none}}
+#barra{background:var(--top);color:#fff;padding:10px 16px}
 #barra .row{justify-content:space-between;max-width:1100px;margin:auto;flex-wrap:nowrap}
-#barra a{background:var(--yel);color:#14262b;padding:10px 16px;border-radius:8px;font-weight:500;text-decoration:none;flex:none}
+#barra a{background:var(--yel);color:#1d1836;padding:10px 18px;border-radius:22px;font-weight:600;text-decoration:none;flex:none}
 </style>
 <section id="s-giochi">
   <div class="f">
     <input id="cerca" type="search" placeholder="Cerca un gioco" aria-label="Cerca un gioco">
     <select id="filtro" aria-label="Stato"><option value="">Tutti i giochi</option><option value="da">Da imbustare</option><option value="ora">Imbustabili ora</option><option value="parte">Imbustati in parte</option><option value="ok">Imbustati</option><option value="no">Senza dati</option><option value="scegli">Edizione da scegliere</option></select>
-    <select id="misura" aria-label="Misura"><option value="">Tutte le misure</option></select>
+    <select id="misura" aria-label="Misura della bustina"><option value="">Tutte le bustine</option></select>
   </div>
-  <fieldset class="modo"><legend>Quando segno le carte:</legend>
-    <label><input type="radio" name="modo" id="modo-s" value="s" checked> usa le mie scorte</label>
-    <label><input type="radio" name="modo" id="modo-g" value="g"> erano già imbustate</label>
-  </fieldset>
-  <div class="row"><span id="conta" class="dim"></span><button id="tutta-misura" hidden></button><button id="sel-tutti" class="l">Seleziona questi</button></div>
-  <div id="da-scegliere" class="c modo" style="padding:12px" hidden><div></div><button>Scegli</button></div>
+  <div id="filtro-att" role="status" hidden><span class="chip"><span id="filtro-t"></span><button id="filtro-x" aria-label="Togli il filtro per misura">✕</button></span><button id="filtro-riempi" class="l">Riempi il pacchetto</button></div>
+  <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><div class="row"><span id="conta" class="dim"></span><button id="sel-tutti" class="l">Seleziona questi</button></div>
+    <div class="vista" role="group" aria-label="Visualizzazione"><button id="v-elenco" aria-label="Elenco"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h4v4H3zM9 6h12v2H9zM3 15h4v4H3zM9 16h12v2H9z"/></svg></button><button id="v-blocchi" aria-label="Blocchi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"/></svg></button></div></div>
+  <button id="tutta-misura" hidden></button>
+  <div id="da-scegliere" class="nota" hidden><div></div><button>Scegli</button></div>
   <div id="doppioni"></div>
   <div id="lista"></div>
+  <p id="vuota" hidden></p>
   <button id="nuovo">Aggiungi un gioco a mano</button>
 </section>
 
@@ -110,14 +137,14 @@ main{padding-block:24px 120px}section>*+*{margin-top:18px}
 </section>
 
 <style>
-#m-conto{background:var(--soft);border-radius:8px;padding:14px}#m-conto .barra{height:12px;background:var(--line);margin-block:8px}#m-conto .barra i.troppo{background:var(--bad)}
+#m-conto{background:var(--soft);border-radius:14px;padding:16px}#m-conto .barra{height:12px;background:var(--line);margin-block:8px}#m-conto .barra i.troppo{background:var(--bad)}
 #m-conto b.gr{font-size:24px}#m-lista .c label{display:flex;gap:12px;align-items:center;flex:1;padding:4px 0;cursor:pointer}#m-lista .q{font-weight:700;font-size:20px;min-width:52px;text-align:right}
 </style>
 <section id="s-misure" hidden>
   <h2>Riempi il pacchetto</h2>
   <p id="m-da"></p>
   <div class="f">
-    <label>Misura delle carte<select id="m-f"></select></label>
+    <label>Misura della bustina<select id="m-f"></select></label>
     <label>Pacchetti da comprare<input id="m-p" type="number" inputmode="numeric" min="0" value="1"></label>
     <label>Bustine per pacchetto<input id="m-n" type="number" inputmode="numeric" min="1" value="100"></label>
   </div>
@@ -131,12 +158,14 @@ main{padding-block:24px 120px}section>*+*{margin-top:18px}
 <section id="s-scorte" hidden>
   <h2>Registra un acquisto</h2>
   <form id="acquisto" class="f" autocomplete="off">
-    <label>Misura delle carte<select id="a-f"></select></label>
+    <label>Misura della bustina<select id="a-f"></select></label>
     <label>Pacchetti<input id="a-p" type="number" inputmode="numeric" min="1" value="1" required></label>
     <label>Bustine per pacchetto<input id="a-n" type="number" inputmode="numeric" min="1" value="100" required></label>
     <label>Marca o nota<input id="a-t" maxlength="80"></label>
     <button class="p" style="align-self:end">Aggiungi alle scorte</button>
   </form>
+  <h2>Marca preferita</h2>
+  <label>Compare per prima nei dettagli dei giochi<select id="pr-marca"></select></label>
   <h2>Le tue bustine</h2>
   <div id="elenco-scorte"></div>
   <h2>Acquisti e correzioni</h2>
@@ -149,6 +178,7 @@ main{padding-block:24px 120px}section>*+*{margin-top:18px}
   <div class="row"><button class="p" id="b-aggiorna">Aggiorna da BGG</button><span id="b-stato" role="status"></span></div>
   <p id="b-token" class="dim" hidden>L'aggiornamento automatico parte quando BGG approva l'applicazione e il token è nelle impostazioni di Cloudflare. Intanto importa il file qui sotto.</p>
   <div id="esito" role="status"></div>
+  <label>Copertina quando l'edizione non è nota<select id="pr-lingua"><option value="italian">Edizione italiana, se esiste</option><option value="english">Edizione inglese, se esiste</option><option value="">Quella principale di BGG</option></select></label>
   <h2 style="margin-top:28px">Importa da file</h2>
   <p>Nella <a id="b-link" href="https://boardgamegeek.com" style="color:var(--act)">tua collezione su BGG</a>, con il login fatto, scarica il CSV dal link in fondo alla pagina. Poi caricalo qui: vedrai cosa cambia prima di confermare.</p>
   <label>File CSV o XML<input id="file" type="file" accept=".csv,.xml,text/csv,text/xml,application/xml"></label>
@@ -182,15 +212,31 @@ main{padding-block:24px 120px}section>*+*{margin-top:18px}
 </main>
 
 <style>
-dialog{border:0;border-radius:12px;background:var(--bg);color:var(--ink);width:min(560px,calc(100vw - 32px));padding:20px;max-height:85vh;overflow:auto}
-dialog::backdrop{background:#0009}dialog>*+*{margin-top:14px}
+dialog{border:0;border-radius:20px;background:var(--bg);color:var(--ink);width:min(560px,calc(100vw - 24px));padding:22px;max-height:88dvh;overflow:auto;overscroll-behavior:contain}
+dialog::backdrop{background:#0d0924b3}#dlg>*+*{margin-top:14px}
 .r{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 44px;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:12px}.r .nome{grid-column:1/-1}.r button{padding:0}
 .r label{font-size:14px}.r button{align-self:end}
-#toast{position:fixed;left:16px;right:16px;bottom:88px;max-width:520px;margin:auto;background:var(--ink);color:var(--bg);border-radius:8px;padding:10px 16px;z-index:9;display:flex;gap:12px;align-items:center;justify-content:space-between}#toast button{flex:none;color:inherit;border-color:currentColor}
+#gioco{width:min(720px,calc(100vw - 24px));padding:0}#gioco[open]{display:flex;flex-direction:column}
+#g-testa{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:6px 16px;background:var(--top);color:#fff;padding:18px}
+#g-testa .cop{width:104px;height:104px;border-radius:14px;font-size:36px;grid-row:1/3;background:#ffffff22;color:#fff}
+#g-testa h2{align-self:center;overflow-wrap:anywhere;text-wrap:balance}#g-testa .fin{display:flex}#g-testa .fin button{border:0;color:#fff;width:44px;padding:0;font-size:20px}
+#g-testa .ed{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between;font-size:14px}#g-testa .ed button{color:#fff;border-color:#ffffff80;min-height:40px}#g-testa .ed .av{color:var(--yel)}
+#g-tab{display:flex;gap:4px;overflow-x:auto;padding:12px 18px 0;border-bottom:1px solid var(--line);flex:none}
+#g-tab button{flex:none;border:0;border-bottom:3px solid transparent;border-radius:10px 10px 0 0;color:var(--dim);padding:8px 14px;text-align:left;line-height:1.3}#g-tab button[aria-selected=true]{color:var(--ink);border-color:var(--yel);background:var(--soft)}#g-tab small{display:block;font-weight:400}
+#g-corpo{padding:18px;overflow:auto;display:grid;gap:18px;flex:1}
+.mis{display:grid;grid-template-columns:150px minmax(0,1fr);gap:20px;align-items:center}
+.mis figure{margin:0;display:grid;place-items:center;height:176px;background:var(--soft);border-radius:16px}
+.bu{position:relative;border:2px solid var(--act);border-radius:5px;background:#ffffff40}.bu i{position:absolute;left:50%;bottom:3px;transform:translateX(-50%);background:var(--yel);border-radius:4px;display:block}
+dl{margin:0;display:grid;gap:10px}dt{font-size:14px;color:var(--dim)}dd{margin:0;font-weight:600;font-size:20px;line-height:1.25}dd small{font-weight:400;font-size:14px;color:var(--dim)}
+.pz{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.pz a{color:var(--act);font-weight:600;padding:11px 4px}.pz.pref{background:var(--yelb);border-radius:12px;border-color:transparent;padding-inline:12px}
+#g-piede{display:flex;flex-wrap:wrap;gap:8px;padding:12px 18px;border-top:1px solid var(--line);flex:none;align-items:center}
+@media(max-width:520px){#cerca{grid-column:1/-1}#g-piede{flex-wrap:nowrap;overflow-x:auto}#g-piede>*{flex:none}#g-testa{grid-template-columns:76px minmax(0,1fr) auto;gap:6px 12px;padding:14px}#g-testa .cop{width:76px;height:76px;grid-row:1}#g-testa h2{font-size:20px}#g-testa .ed{grid-column:1/-1}.mis{grid-template-columns:112px minmax(0,1fr);gap:14px}.mis figure{height:150px}dd{font-size:18px}}
+#toast{position:fixed;inset:auto 16px 150px;width:auto;max-width:520px;margin:auto;background:var(--ink);color:var(--bg);border:0;border-radius:16px;padding:10px 10px 10px 18px;gap:12px;align-items:center;justify-content:space-between}#toast:popover-open{display:flex}#toast button{flex:none;color:inherit;border-color:currentColor}
 </style>
-<div id="barra" hidden><div class="row"><span id="barra-t"></span><a href="#piano">Vedi il piano</a></div></div>
-<div id="toast" role="status" hidden><span></span><button>Annulla</button></div>
+<div id="basso"><div id="dock" aria-label="Giochi ridotti a icona" role="group"></div><div id="barra" hidden><div class="row"><span id="barra-t"></span><a href="#piano">Vedi il piano</a></div></div></div>
+<dialog id="gioco" aria-labelledby="g-t"></dialog>
 <dialog id="dlg"></dialog>
+<div id="toast" role="status" popover="manual"><span></span><button>Annulla</button></div>
 
 <script src="/app.js" type="module"></script>
 </body>
