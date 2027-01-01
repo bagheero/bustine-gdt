@@ -114,7 +114,7 @@ const copertina=(g,grande)=>{const u=grande?g.img||g.sq:g.sq||g.img;return `<spa
 async function caricaVersioni(coppie){ // dettagli delle versioni: pochi per volta, poi restano nel database
   const salta=[];let m,da=coppie.filter(([,v])=>v&&!ver[v]?.sq);
   if(!da.length)return false;
-  do{m=await api('POST','/api/bgg/versioni',{coppie:da,salta});salta.push(...m.falliti);if(m.mancano&&!m.bloccato)await pausa(1000)}while(m.mancano&&!m.bloccato);
+  do{m=await api('POST','/api/bgg/versioni',{coppie:da,salta});salta.push(...m.falliti);if(m.mancano&&!m.bloccato)await pausa(attesaTurno(m))}while(m.mancano&&!m.bloccato);
   await db.ricarica();return true;
 }
 function scegliEdizione(g){
@@ -505,19 +505,21 @@ document.addEventListener('visibilitychange',()=>{if(!document.hidden&&db?.vecch
 
 /* ---------- aggiornamento da BGG ---------- */
 let inCorso=false;
+// Se un altro iscritto sta leggendo da BGG si aspetta un tempo casuale, così i turni si alternano.
+const attesaTurno=m=>m.occupato?1500+Math.random()*3000:1000;
 const pausa=ms=>new Promise(r=>setTimeout(r,ms));
 // Le misure delle bustine non chiedono il token: il server legge pochi giochi per volta.
 async function misure(stato){
   const salta=[];let m;
   do{m=await api('POST','/api/bgg/misure',{salta});salta.push(...m.falliti);
-    if(m.mancano&&!m.bloccato){stato(`Leggo le bustine: mancano ${plur(m.mancano,'gioco','giochi')}. Lascia aperta la pagina.`);await pausa(1000)}
+    if(m.mancano&&!m.bloccato){stato(`Leggo le bustine: mancano ${plur(m.mancano,'gioco','giochi')}. ${m.occupato?'C’è un po’ di coda. ':''}Lascia aperta la pagina.`);await pausa(attesaTurno(m))}
   }while(m.mancano&&!m.bloccato);
   if(!m.bloccato)await copertine(stato);
   return {m,salta};
 }
 async function copertine(stato){
   const salta=[];let m;
-  do{m=await api('POST','/api/bgg/schede',{salta});salta.push(...m.falliti);if(m.mancano&&!m.bloccato){stato(`Leggo copertine ed edizioni: mancano ${plur(m.mancano,'gioco','giochi')}. Lascia aperta la pagina.`);await pausa(1000)}}while(m.mancano&&!m.bloccato);
+  do{m=await api('POST','/api/bgg/schede',{salta});salta.push(...m.falliti);if(m.mancano&&!m.bloccato){stato(`Leggo copertine ed edizioni: mancano ${plur(m.mancano,'gioco','giochi')}. ${m.occupato?'C’è un po’ di coda. ':''}Lascia aperta la pagina.`);await pausa(attesaTurno(m))}}while(m.mancano&&!m.bloccato);
   await db.ricarica();
   const coppie=(bgg?.g||[]).map(g=>[String(g.id),versioneDi(g).id]).filter(x=>x[1]&&!ver[x[1]]?.sq);
   if(coppie.length&&!m.bloccato){stato(`Leggo le copertine di ${plur(coppie.length,'edizione','edizioni')}. Lascia aperta la pagina.`);await caricaVersioni(coppie)}
@@ -558,8 +560,8 @@ $('f-pass').onsubmit=async e=>{e.preventDefault();const m=t=>$('p-err').textCont
 const provvisoria=()=>{const a='abcdefghjkmnpqrstuvwxyz23456789';let s='';while(s.length<14){const x=crypto.getRandomValues(new Uint8Array(1))[0];if(x<a.length*8)s+=a[x%a.length]}return s};
 const consegna=(nome,p)=>finestra(`<h2>Account ${esc(nome)}</h2><p>Password provvisoria, visibile solo adesso:</p><input readonly value="${esc(p)}" aria-label="Password provvisoria"><p class="dim">Passala alla persona: al primo accesso ne sceglierà una sua.</p><button class="p" data-x>Fatto</button>`);
 async function utenti(){
-  const {utenti:l}=await api('GET','/api/utenti');
-  $('utenti').innerHTML=l.map(x=>`<div class="c g"><div><b>${esc(x.nome)}</b><br><span class="sm dim">${x.admin?'amministratore':x.provvisoria?'da attivare':'attivo'}${x.bgg?', BGG: '+esc(x.bgg):''}</span></div>${x.nome===io.nome?'':`<div class="row" style="flex:none"><button data-reset="${esc(x.nome)}">Nuova password</button><button data-via="${esc(x.nome)}">Elimina</button></div>`}</div>`).join('');
+  const {utenti:l,aperte,massimo}=await api('GET','/api/utenti');$('n-aperte').checked=aperte;
+  $('utenti').innerHTML=`<p class="dim" style="margin-block:14px">${plur(l.length,'account','account')} su ${num(massimo)} posti.</p>`+l.map(x=>`<div class="c g"><div><b>${esc(x.nome)}</b><br><span class="sm dim">${x.admin?'amministratore':x.provvisoria?'da attivare':'attivo'}${x.bgg?', BGG: '+esc(x.bgg):''}, dal ${new Date(x.creato).toLocaleDateString('it-IT')}</span></div>${x.nome===io.nome?'':`<div class="row" style="flex:none"><button data-reset="${esc(x.nome)}">Nuova password</button><button data-via="${esc(x.nome)}">Elimina</button></div>`}</div>`).join('');
 }
 $('f-nuovo').onsubmit=async e=>{e.preventDefault();const nome=$('n-nome').value.trim().toLowerCase(),p=provvisoria();$('n-err').textContent='';
   try{await api('POST','/api/utenti',{nome,chiave:await deriva(nome,p)});e.target.reset();consegna(nome,p);utenti()}catch(x){$('n-err').textContent=x.message}};
@@ -567,24 +569,56 @@ $('utenti').onclick=e=>{const {reset,via}=e.target.dataset,nome=reset||via;if(!n
   finestra(`<h2>${reset?'Nuova password per':'Eliminare'} ${esc(nome)}?</h2><p>${reset?'La password attuale smette di funzionare subito.':'Si cancellano anche i suoi giochi e le sue scorte. Non si può annullare.'}</p><div class="row"><button class="p" id="d-si">${reset?'Crea password':'Elimina'}</button><button class="l" data-x>Annulla</button></div>`);
   $('d-si').onclick=async()=>{$('dlg').close();try{if(reset){const p=provvisoria();await api('PUT','/api/utenti',{nome,chiave:await deriva(nome,p)});consegna(nome,p)}else await api('DELETE','/api/utenti',{nome});utenti()}catch(x){$('n-err').textContent=x.message}}};
 
+$('n-aperte').onchange=async()=>{const aperte=$('n-aperte').checked;try{await api('PUT','/api/utenti/iscrizioni',{aperte});toast(aperte?'Iscrizioni aperte.':'Iscrizioni chiuse: chi è già iscritto continua a entrare.')}catch(x){$('n-aperte').checked=!aperte;$('n-err').textContent=x.message}};
+
+/* ---------- recupero, esportazione, eliminazione ---------- */
+function chiediPassword(titolo,testo,azione,fai){
+  finestra(`<h2>${titolo}</h2><p>${testo}</p><form id="d-f"><label>La tua password<input id="d-pw" type="password" autocomplete="current-password" required></label><p id="d-err" class="bad" role="alert"></p><div class="row" style="margin-top:12px"><button class="p" id="d-ok">${azione}</button><button type="button" class="l" data-x>Annulla</button></div></form>`);
+  $('d-f').onsubmit=async e=>{e.preventDefault();$('d-ok').disabled=true;$('d-err').textContent='';try{await fai(await deriva(io.nome,$('d-pw').value))}catch(x){if($('d-err')){$('d-err').textContent=x.message;$('d-ok').disabled=false}}};
+}
+$('c-codice').onclick=()=>chiediPassword('Nuovo codice di recupero','Serve per rientrare se dimentichi la password. Se ne avevi già uno, smette di valere.','Crea codice',async chiave=>{
+  const {codice}=await api('POST','/api/codice',{chiave});$('c-avviso').hidden=true;$('dlg').close();
+  finestra(`<h2>Il tuo codice di recupero</h2><p>Salvalo, per esempio nel gestore di password: lo vedi solo adesso.</p><input id="d-rec" readonly value="${esc(codice)}" aria-label="Codice di recupero" style="text-align:center;font-weight:600"><div class="row"><button id="d-copia">Copia</button><button class="p" data-x>L'ho salvato</button></div>`);
+  $('d-copia').onclick=()=>copiaTesto($('d-rec'),$('d-copia'))});
+$('c-elimina').onclick=()=>chiediPassword('Eliminare l’account?','Si cancellano la collezione, le scorte e tutto quello che hai segnato. Non si può annullare. Se ti serve una copia, prima usa Scarica i miei dati.','Elimina per sempre',async chiave=>{await api('DELETE','/api/account',{chiave});location.hash='';location.reload()});
+$('c-scarica').onclick=async()=>{try{const a=document.createElement('a');a.href=URL.createObjectURL(new Blob([JSON.stringify({utente:io.nome,bgg:io.bgg,...await api('GET','/api/dati')},null,1)],{type:'application/json'}));a.download='bustine-e-giochi.json';a.click();setTimeout(()=>URL.revokeObjectURL(a.href),10000)}catch(x){$('p-err').textContent=x.message}};
+async function copiaTesto(campo,b){try{await navigator.clipboard.writeText(campo.value);b.textContent='Copiato'}catch{campo.select()}}
+
 /* ---------- ingresso e avvio ---------- */
+function ingresso(st){
+  const V={
+    entra:{t:'Entra',ok:'Entra',via:'/api/entra'},
+    registra:{t:'Crea un account',ok:'Crea account',via:'/api/registra',due:1,eta:1},
+    recupera:{t:'Recupera l’accesso',ok:'Imposta la nuova password',via:'/api/recupera',due:1,codice:'Codice di recupero',pass:'Nuova password'},
+    primo:{t:'Crea il primo account',ok:'Crea account',via:'/api/primo',due:1,codice:'Codice di attivazione'}};
+  let modo;const err=t=>$('i-err').textContent=t;
+  const mostraModo=m=>{modo=m;const v=V[m];$('i-titolo').textContent=v.t;$('i-ok').textContent=v.ok;$('i-pass-t').textContent=v.pass||(v.due?'Password, almeno 10 caratteri':'Password');
+    $('i-codice-l').hidden=!v.codice;$('i-codice-t').textContent=v.codice||'';$('i-pass2-l').hidden=!v.due;$('i-ok14-l').hidden=!v.eta;$('i-ok14-l').style.display=v.eta?'flex':'none';
+    $('i-pass').autocomplete=v.due?'new-password':'current-password';$('i-pass').value=$('i-pass2').value=$('i-codice').value='';
+    $('i-perso').hidden=m!=='entra';$('i-altro').hidden=m==='primo'||(m==='entra'&&st.iscrizioni!=='aperte');$('i-altro').textContent=m==='entra'?'Crea un account':'Ho già un account';err('')};
+  $('i-altro').onclick=()=>mostraModo(modo==='entra'?'registra':'entra');$('i-perso').onclick=()=>mostraModo('recupera');
+  mostraModo(st.primo?'primo':location.hash==='#registrati'&&st.iscrizioni==='aperte'?'registra':'entra');
+  if(st.primo&&!st.codice)err('Prima imposta il segreto CODICE_SETUP su Cloudflare, poi ricarica.');
+  $('ingresso').hidden=false;
+  $('i-copia').onclick=()=>copiaTesto($('i-rec'),$('i-copia'));$('i-avanti').onclick=()=>{location.hash='';location.reload()};
+  $('f-ingresso').onsubmit=async e=>{e.preventDefault();const v=V[modo],nome=$('i-nome').value.trim().toLowerCase(),p=$('i-pass').value;
+    if(v.due){const er=debole(p,$('i-pass2').value);if(er)return err(er);if(p.toLowerCase().includes(nome)&&nome.length>3)return err('La password non deve contenere il nome utente.')}
+    if(v.codice&&!$('i-codice').value.trim())return err('Scrivi il codice.');
+    if(v.eta&&!$('i-ok14').checked)return err('Per iscriverti conferma l’età e l’informativa privacy.');
+    err('');$('i-ok').disabled=true;
+    try{const r=await api('POST',v.via,{nome,chiave:await deriva(nome,p),codice:$('i-codice').value.trim(),sito:$('i-sito').value});
+      if(!r.codice)return location.reload();
+      $('f-ingresso').hidden=true;$('f-ingresso').style.display='none';$('i-rec').value=r.codice;$('i-salva').hidden=false;$('i-avanti').focus()
+    }catch(x){err(x.message);$('i-ok').disabled=false}};
+}
 (async()=>{
   let st;try{st=await api('GET','/api/stato')}catch(e){$('ingresso').hidden=false;$('i-err').textContent=e.message;return}
-  if(!st.utente){
-    $('ingresso').hidden=false;
-    if(st.primo){$('i-titolo').textContent='Crea il tuo account';$('i-ok').textContent='Crea account';$('i-codice-l').hidden=$('i-pass2-l').hidden=false;$('i-pass').autocomplete='new-password';
-      if(!st.codice)$('i-err').textContent='Prima imposta il segreto CODICE_SETUP su Cloudflare, poi ricarica.'}
-    $('f-ingresso').onsubmit=async e=>{e.preventDefault();const m=t=>$('i-err').textContent=t,nome=$('i-nome').value.trim().toLowerCase(),p=$('i-pass').value;
-      if(st.primo){const er=debole(p,$('i-pass2').value);if(er)return m(er)}
-      m('');$('i-ok').disabled=true;
-      try{const chiave=await deriva(nome,p);await api('POST',st.primo?'/api/primo':'/api/entra',{nome,chiave,codice:$('i-codice').value.trim()});location.reload()}catch(x){m(x.message);$('i-ok').disabled=false}};
-    return;
-  }
+  if(!st.utente)return ingresso(st);
   io=st.utente;conToken=st.token;
   $('testata').hidden=$('corpo').hidden=false;$('c-nome').textContent=$('p-utente').value=io.nome;$('b-nome').value=io.bgg;if(io.bgg)$('b-link').href='https://boardgamegeek.com/collection/user/'+encodeURIComponent(io.bgg);
   $('b-aggiorna').hidden=!conToken;$('b-token').hidden=conToken;
   if(io.provvisoria){vista='account';for(const v of ['giochi','piano','misure','scorte','importa'])$('s-'+v).hidden=true;$('s-account').hidden=false;document.querySelector('nav').hidden=true;$('v-account').hidden=true;$('riassunto').textContent='Scegli una password tua per continuare.';return}
-  $('amministra').hidden=!io.admin;if(io.admin)utenti().catch(()=>{});
+  $('c-avviso').hidden=!!st.recupero;$('c-elimina').hidden=io.admin;$('amministra').hidden=!io.admin;if(io.admin)utenti().catch(()=>{});
   addEventListener('hashchange',()=>{if(aperto)riduci();mostra();scrollTo(0,0)});
   db=archivio();
   try{await db.ricarica();calcola();mostra()}catch(e){return avviso(e.message)}

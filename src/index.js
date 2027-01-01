@@ -5,6 +5,7 @@ const GIORNO = 864e5;
 const DURATA_SESSIONE = 30 * GIORNO;
 const TENTATIVI_MAX = 8;
 const BLOCCO = 15 * 60e3;
+const MAX_UTENTI = 300; // per restare nei limiti del piano gratuito
 const PER_GIRO = 4; // giochi letti a ogni chiamata, uno al secondo
 
 const SCHEMA = [
@@ -14,6 +15,8 @@ const SCHEMA = [
   `CREATE TABLE IF NOT EXISTS tentativi (chiave TEXT PRIMARY KEY, n INTEGER NOT NULL, scade INTEGER NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS documenti (utente TEXT NOT NULL, percorso TEXT NOT NULL, corpo TEXT NOT NULL, PRIMARY KEY (utente, percorso))`,
   `CREATE TABLE IF NOT EXISTS collezioni (utente TEXT PRIMARY KEY, t INTEGER NOT NULL, giochi TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS recuperi (utente TEXT PRIMARY KEY, hash TEXT NOT NULL)`,
+  `CREATE TABLE IF NOT EXISTS impostazioni (chiave TEXT PRIMARY KEY, valore TEXT NOT NULL)`,
   `CREATE TABLE IF NOT EXISTS misure (id TEXT PRIMARY KEY, t INTEGER NOT NULL, carte TEXT NOT NULL, nota TEXT NOT NULL DEFAULT '')`,
   // Tutti i set di un gioco (edizioni ed extra). "misure" resta per i giochi letti prima, che avevano un set solo.
   `CREATE TABLE IF NOT EXISTS edizioni (id TEXT PRIMARY KEY, t INTEGER NOT NULL, dati TEXT NOT NULL)`,
@@ -88,6 +91,26 @@ const segnaTentativo = (env, chiavi) => env.DB.batch([
   env.DB.prepare('DELETE FROM tentativi WHERE scade < ?').bind(Date.now()),
   ...chiavi.map(c => env.DB.prepare('INSERT INTO tentativi (chiave, n, scade) VALUES (?, 1, ?) ON CONFLICT(chiave) DO UPDATE SET n = n + 1, scade = excluded.scade').bind(c, Date.now() + BLOCCO)),
 ]);
+// Al massimo "max" richieste per chiave in una finestra di tempo fissa.
+async function limita(env, chiave, max, durata, testo) {
+  const ora = Date.now();
+  const r = await env.DB.prepare(`INSERT INTO tentativi (chiave, n, scade) VALUES (?1, 1, ?2) ON CONFLICT(chiave) DO UPDATE SET
+    n = CASE WHEN scade < ?3 THEN 1 ELSE n + 1 END, scade = CASE WHEN scade < ?3 THEN ?2 ELSE scade END RETURNING n`).bind(chiave, ora + durata, ora).first();
+  if (r.n > max) throw new Errore(429, 'troppi', testo);
+}
+const ALFABETO = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'; // 32 simboli, senza I, O, 0, 1
+function nuovoCodice() {
+  const s = [...crypto.getRandomValues(new Uint8Array(20))].map(x => ALFABETO[x % 32]).join('');
+  return s.match(/.{5}/g).join('-');
+}
+const improntaCodice = c => sha('recupero:' + String(c || '').toUpperCase().replace(/[^A-Z0-9]/g, ''));
+const salvaCodice = async (env, utente, codice) => env.DB.prepare('INSERT INTO recuperi (utente, hash) VALUES (?, ?) ON CONFLICT(utente) DO UPDATE SET hash = excluded.hash').bind(utente, await improntaCodice(codice));
+const cancellaUtente = (env, id) => env.DB.batch([...['sessioni', 'documenti', 'collezioni', 'recuperi'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE utente = ?`).bind(id)), env.DB.prepare('DELETE FROM utenti WHERE id = ?').bind(id)]);
+async function iscrizioni(env) { // aperte | chiuse | piene
+  const [i, n] = await env.DB.batch([env.DB.prepare("SELECT valore FROM impostazioni WHERE chiave = 'iscrizioni'"), env.DB.prepare('SELECT COUNT(*) AS n FROM utenti')]);
+  return i.results[0]?.valore === 'chiuse' ? 'chiuse' : n.results[0].n >= MAX_UTENTI ? 'piene' : 'aperte';
+}
+const RISERVATI = new Set(['admin', 'administrator', 'amministratore', 'amministrazione', 'bgg', 'boardgamegeek', 'supporto', 'support', 'root', 'sistema']);
 const pubblico = u => ({ nome: u.nome, admin: !!u.admin, provvisoria: !!u.provvisoria, bgg: u.bgg });
 
 /* ---------- BGG ---------- */
@@ -172,16 +195,22 @@ async function aggiornaMisure(env, u, salta) {
 async function leggiPochi(env, da, indirizzo, salvaUno) {
   const falliti = [], salva = [];
   let bloccato = false;
+  if (!da.length) return { mancano: 0, falliti, bloccato };
+  // Un solo gruppo di letture alla volta per tutto il sito: con più iscritti insieme BGG riceve comunque circa una richiesta al secondo.
+  const ora = Date.now(), turno = await env.DB.prepare(`INSERT INTO impostazioni (chiave, valore) VALUES ('turno', ?1) ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore WHERE CAST(valore AS INTEGER) < ?2`).bind(String(ora + 20000), ora).run();
+  if (!turno.meta.changes) return { mancano: da.length, falliti, bloccato, occupato: true };
+  try {
   for (const [i, id] of da.slice(0, PER_GIRO).entries()) {
     if (i) await attesa(1000);
     try {
-      const r = await fetch(`${env.GEEKDO_URL || 'https://api.geekdo.com'}/api/${indirizzo(id)}`, { headers: { accept: 'application/json', 'user-agent': agente } });
+      const r = await fetch(`${env.GEEKDO_URL || 'https://api.geekdo.com'}/api/${indirizzo(id)}`, { headers: { accept: 'application/json', 'user-agent': agente }, signal: AbortSignal.timeout(4000) });
       if (r.status === 401 || r.status === 403 || r.status === 429) { bloccato = true; break; }
       if (!r.ok) { falliti.push(id); continue; }
       salva.push(salvaUno(id, await r.json()));
     } catch { falliti.push(id); }
   }
   if (salva.length) await env.DB.batch(salva);
+  } finally { await env.DB.prepare("UPDATE impostazioni SET valore = ? WHERE chiave = 'turno'").bind(String(Date.now() + 800)).run(); }
   return { mancano: da.length - salva.length - falliti.length, falliti, bloccato };
 }
 async function aggiornaSchede(env, u, salta) {
@@ -233,12 +262,12 @@ async function gestisci(req, env, url) {
   const via = req.method + ' ' + url.pathname;
   if (req.method !== 'GET' && req.headers.get('origin') !== url.origin) throw new Errore(403, 'origine', 'Richiesta rifiutata.');
   await prepara(env);
-  const ip = req.headers.get('cf-connecting-ip') || 'locale';
+  const ip = (await sha('ip:' + (req.headers.get('cf-connecting-ip') || 'locale') + ':' + (env.CODICE_SETUP || 'sale'))).slice(0, 32); // mai l'indirizzo in chiaro
 
   if (via === 'GET /api/stato') {
     const u = await chi(req, env);
     const primo = !u && !(await env.DB.prepare('SELECT 1 FROM utenti LIMIT 1').first());
-    return json({ utente: u && pubblico(u), primo, codice: !!env.CODICE_SETUP, token: !!u && !!env.BGG_TOKEN });
+    return json({ utente: u && pubblico(u), primo, iscrizioni: u ? undefined : await iscrizioni(env), recupero: u ? !!(await env.DB.prepare('SELECT 1 FROM recuperi WHERE utente = ?').bind(u.id).first()) : undefined, codice: !!env.CODICE_SETUP, token: !!u && !!env.BGG_TOKEN });
   }
   if (via === 'POST /api/primo') { // crea il primo amministratore, una volta sola
     const d = await corpo(req), k = ['primo|' + ip];
@@ -249,7 +278,39 @@ async function gestisci(req, env, url) {
     if (!r.meta.changes) throw new Errore(409, 'esiste', 'Il primo account esiste già.');
     return json({ ok: true }, 200, await apriSessione(env, id));
   }
+  if (via === 'POST /api/registra') {
+    const d = await corpo(req);
+    if (d.sito) return json({ ok: true, codice: nuovoCodice() }); // campo nascosto: lo riempiono solo i bot
+    const nome = vNome(d.nome), chiave = vChiave(d.chiave), stato = await iscrizioni(env);
+    if (RISERVATI.has(nome)) throw new Errore(409, 'esiste', 'Questo nome utente non è disponibile.');
+    if (stato !== 'aperte') throw new Errore(403, 'iscrizioni', stato === 'piene' ? 'I posti sono finiti. Riprova più avanti.' : 'Le iscrizioni sono chiuse al momento.');
+    await limita(env, 'registra-prova|' + ip, 30, GIORNO, 'Troppi tentativi da questa rete. Riprova domani.');
+    if (await env.DB.prepare('SELECT 1 FROM utenti WHERE nome = ?').bind(nome).first()) throw new Errore(409, 'esiste', 'Questo nome utente esiste già: scegline un altro.');
+    await limita(env, 'registra|' + ip, 5, GIORNO, 'Troppi account creati da questa rete. Riprova domani.');
+    await limita(env, 'registra|tutti', 60, GIORNO, 'Oggi ci sono già state molte iscrizioni. Riprova domani.');
+    const sale = casuale(), id = crypto.randomUUID(), codice = nuovoCodice();
+    const r = await env.DB.prepare('INSERT INTO utenti (id, nome, sale, hash, creato) VALUES (?, ?, ?, ?, ?) ON CONFLICT(nome) DO NOTHING').bind(id, nome, sale, await sha(sale + ':' + chiave), Date.now()).run();
+    if (!r.meta.changes) throw new Errore(409, 'esiste', 'Questo nome utente esiste già: scegline un altro.');
+    await (await salvaCodice(env, id, codice)).run();
+    return json({ ok: true, codice }, 200, await apriSessione(env, id));
+  }
+  if (via === 'POST /api/recupera') {
+    const d = await corpo(req), nome = vNome(d.nome), chiave = vChiave(d.chiave), k = ['recupera|' + nome + '|' + ip];
+    await limita(env, 'accessi|' + ip, 60, BLOCCO, 'Troppi tentativi. Riprova tra 15 minuti.');
+    await controllaTentativi(env, k);
+    const u = await env.DB.prepare('SELECT u.id, r.hash FROM utenti u JOIN recuperi r ON r.utente = u.id WHERE u.nome = ?').bind(nome).first();
+    const ok = await uguali(await improntaCodice(d.codice), u?.hash || 'x');
+    if (!u || !ok) { await segnaTentativo(env, k); throw new Errore(403, 'codice', 'Nome utente o codice di recupero sbagliati.'); }
+    const sale = casuale(), codice = nuovoCodice(); // il codice vale una volta: se ne crea subito un altro
+    await env.DB.batch([
+      env.DB.prepare('UPDATE utenti SET sale = ?, hash = ?, provvisoria = 0 WHERE id = ?').bind(sale, await sha(sale + ':' + chiave), u.id),
+      env.DB.prepare('DELETE FROM sessioni WHERE utente = ?').bind(u.id),
+      await salvaCodice(env, u.id, codice),
+    ]);
+    return json({ ok: true, codice }, 200, await apriSessione(env, u.id));
+  }
   if (via === 'POST /api/entra') {
+    await limita(env, 'accessi|' + ip, 60, BLOCCO, 'Troppi tentativi. Riprova tra 15 minuti.');
     const d = await corpo(req), nome = vNome(d.nome), chiave = vChiave(d.chiave), k = ['entra|' + nome + '|' + ip];
     await controllaTentativi(env, k);
     const u = await env.DB.prepare('SELECT * FROM utenti WHERE nome = ?').bind(nome).first();
@@ -279,6 +340,16 @@ async function gestisci(req, env, url) {
     return json({ ok: true }, 200, await apriSessione(env, u.id));
   }
   if (u.provvisoria) throw new Errore(403, 'provvisoria', 'Scegli prima una password tua.');
+
+  if (via === 'POST /api/codice' || via === 'DELETE /api/account') { // entrambe chiedono di nuovo la password
+    const d = await corpo(req), k = ['cambio|' + u.id];
+    await controllaTentativi(env, k);
+    if (!(await uguali(await sha(u.sale + ':' + vChiave(d.chiave)), u.hash))) { await segnaTentativo(env, k); throw new Errore(403, 'credenziali', 'La password non è giusta.'); }
+    if (via === 'POST /api/codice') { const codice = nuovoCodice(); await (await salvaCodice(env, u.id, codice)).run(); return json({ codice }); }
+    if (u.admin) throw new Errore(400, 'admin', 'L\'account amministratore non si può eliminare da qui.');
+    await cancellaUtente(env, u.id);
+    return json({ ok: true }, 200, { 'set-cookie': biscotto('', 0) });
+  }
 
   if (via === 'GET /api/dati') return new Response(await tuttiIDati(env, u), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
   if (url.pathname === '/api/documento') {
@@ -327,10 +398,16 @@ async function gestisci(req, env, url) {
   if (url.pathname.startsWith('/api/utenti')) {
     if (!u.admin) throw new Errore(403, 'admin', 'Solo l\'amministratore può gestire gli account.');
     if (via === 'GET /api/utenti') {
-      const { results } = await env.DB.prepare('SELECT nome, admin, provvisoria, bgg, creato FROM utenti ORDER BY creato').all();
-      return json({ utenti: results });
+      const { results } = await env.DB.prepare('SELECT nome, admin, provvisoria, bgg, creato FROM utenti ORDER BY admin DESC, creato DESC LIMIT 500').all();
+      const i = await env.DB.prepare("SELECT valore FROM impostazioni WHERE chiave = 'iscrizioni'").first();
+      return json({ utenti: results, aperte: i?.valore !== 'chiuse', massimo: MAX_UTENTI });
     }
-    const d = await corpo(req), nome = vNome(d.nome);
+    const d = await corpo(req);
+    if (via === 'PUT /api/utenti/iscrizioni') {
+      await env.DB.prepare("INSERT INTO impostazioni (chiave, valore) VALUES ('iscrizioni', ?) ON CONFLICT(chiave) DO UPDATE SET valore = excluded.valore").bind(d.aperte ? 'aperte' : 'chiuse').run();
+      return json({ ok: true });
+    }
+    const nome = vNome(d.nome);
     if (via === 'POST /api/utenti') {
       const sale = casuale();
       const r = await env.DB.prepare('INSERT INTO utenti (id, nome, sale, hash, provvisoria, creato) VALUES (?, ?, ?, ?, 1, ?) ON CONFLICT(nome) DO NOTHING').bind(crypto.randomUUID(), nome, sale, await sha(sale + ':' + vChiave(d.chiave)), Date.now()).run();
@@ -349,7 +426,7 @@ async function gestisci(req, env, url) {
       return json({ ok: true });
     }
     if (via === 'DELETE /api/utenti') {
-      await env.DB.batch([...['sessioni', 'documenti', 'collezioni'].map(t => env.DB.prepare(`DELETE FROM ${t} WHERE utente = ?`).bind(altro.id)), env.DB.prepare('DELETE FROM utenti WHERE id = ?').bind(altro.id)]);
+      await cancellaUtente(env, altro.id);
       return json({ ok: true });
     }
   }

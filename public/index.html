@@ -5,8 +5,8 @@
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>Bustine e giochi</title>
 <meta name="robots" content="noindex">
-<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Lexend:wght@400;500;600;700&display=swap">
 <style>
+@font-face{font-family:Lexend;src:url(/lexend.woff2) format("woff2");font-weight:100 900;font-display:swap}
 :root{color-scheme:light dark;--bg:light-dark(#fff,#131022);--ink:light-dark(#1d1836,#f1eefb);--dim:light-dark(#5f5978,#aca5c8);--line:light-dark(#e3dff0,#342d52);--soft:light-dark(#f4f2fb,#1f1a34);--top:light-dark(#2d2368,#211a4b);--act:light-dark(#45359c,#bdb0ff);--on:light-dark(#fff,#1d1836);--yel:#ffc53d;--ok:light-dark(#1a7a50,#6fd6a3);--okb:light-dark(#ddf4e8,#173a2b);--bad:light-dark(#b93a14,#ff9d7d);--badb:light-dark(#ffe9e1,#44231a);--yelb:light-dark(#fff1cf,#40330f);--yeli:light-dark(#6e4d00,#ffd778)}
 :root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
 *{box-sizing:border-box;min-width:0}
@@ -63,14 +63,19 @@ nav a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;color:
   <p style="margin-top:8px;color:#cfe3e4">Quante bustine servono per i giochi da tavolo che hai, e quante te ne restano.</p>
   <form id="f-ingresso">
     <h2 id="i-titolo">Entra</h2>
-    <label id="i-codice-l" hidden>Codice di attivazione<input id="i-codice" type="password" autocomplete="off"></label>
-    <label>Nome utente<input id="i-nome" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
-    <label>Password<input id="i-pass" type="password" autocomplete="current-password" required></label>
+        <label>Nome utente<input id="i-nome" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
+    <label id="i-codice-l" hidden><span id="i-codice-t"></span><input id="i-codice" autocomplete="off" autocapitalize="characters" spellcheck="false"></label>
+    <label><span id="i-pass-t">Password</span><input id="i-pass" type="password" autocomplete="current-password" required></label>
     <label id="i-pass2-l" hidden>Ripeti la password<input id="i-pass2" type="password" autocomplete="new-password"></label>
+    <div aria-hidden="true" style="position:absolute;left:-9999px"><label>Sito web<input id="i-sito" tabindex="-1" autocomplete="off"></label></div>
+    <label id="i-ok14-l" class="sm" style="display:flex;gap:10px;align-items:center" hidden><input id="i-ok14" type="checkbox"><span>Ho almeno 14 anni e ho letto l'<a href="/privacy.html" target="_blank" style="color:var(--act)">informativa privacy</a></span></label>
     <p id="i-err" class="bad" role="alert"></p>
     <button class="p" id="i-ok">Entra</button>
+    <button type="button" id="i-altro" hidden></button>
+    <button type="button" id="i-perso" class="l">Password dimenticata</button>
   </form>
-  <p class="pie">Personal, non-commercial card sleeve tracker. <span class="bgg"><a href="https://boardgamegeek.com" rel="noopener"><img src="/powered-by-bgg.png" alt="Powered by BGG" width="800" height="235"></a></span></p>
+  <div id="i-salva" hidden style="background:var(--bg);color:var(--ink);border-radius:12px;padding:20px;margin-top:20px"><h2>Salva il codice di recupero</h2><p style="margin-block:10px">È l'unico modo per rientrare se dimentichi la password: il sito non ha la tua email. Lo vedi solo adesso.</p><input id="i-rec" readonly aria-label="Codice di recupero" style="font-size:16px;text-align:center;font-weight:600"><div class="row" style="margin-top:12px"><button id="i-copia">Copia</button><button class="p" id="i-avanti">L'ho salvato, entra</button></div></div>
+  <p class="pie">Free, non-commercial card sleeve tracker for board games. <a href="/privacy.html" style="color:inherit">Privacy</a> <span class="bgg" style="display:block"><a href="https://boardgamegeek.com" rel="noopener"><img src="/powered-by-bgg.png" alt="Powered by BGG" width="800" height="235"></a></span></p>
 </div></div>
 <main class="w" id="corpo" hidden>
 <p id="avviso" class="bad" role="status" hidden></p>
@@ -176,7 +181,7 @@ nav a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;color:
   <h2>La tua collezione su BGG</h2>
   <form id="f-bgg" class="row"><label style="flex:1 1 200px">Nome utente BGG<input id="b-nome" maxlength="40" autocapitalize="none" spellcheck="false" required></label><button style="align-self:end">Salva</button></form>
   <div class="row"><button class="p" id="b-aggiorna">Aggiorna da BGG</button><span id="b-stato" role="status"></span></div>
-  <p id="b-token" class="dim" hidden>L'aggiornamento automatico parte quando BGG approva l'applicazione e il token è nelle impostazioni di Cloudflare. Intanto importa il file qui sotto.</p>
+  <p id="b-token" class="dim" hidden>L'aggiornamento automatico della collezione arriverà quando BGG approva il sito. Intanto importa il file qui sotto.</p>
   <div id="esito" role="status"></div>
   <label>Copertina quando l'edizione non è nota<select id="pr-lingua"><option value="italian">Edizione italiana, se esiste</option><option value="english">Edizione inglese, se esiste</option><option value="">Quella principale di BGG</option></select></label>
   <h2 style="margin-top:28px">Importa da file</h2>
@@ -199,16 +204,18 @@ nav a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;color:
     <button style="align-self:end">Cambia password</button>
   </form>
   <p id="p-err" role="status"></p>
-  <button id="esci">Esci</button>
+  <div class="row"><button id="esci">Esci</button><button id="c-codice">Nuovo codice di recupero</button><button id="c-scarica">Scarica i miei dati</button><button id="c-elimina" class="l">Elimina account</button></div>
+  <p id="c-avviso" class="nota" hidden>Non hai ancora un codice di recupero: senza, se dimentichi la password non puoi rientrare. Crealo con il pulsante qui sopra.</p>
   <div id="amministra" hidden>
-    <h2 style="margin-top:28px">Account di altre persone</h2>
-    <p class="dim" style="margin:8px 0">Ognuno vede solo i propri giochi e le proprie bustine. Al primo accesso dovrà scegliere una password sua.</p>
+    <h2 style="margin-top:28px">Iscritti</h2>
+    <label class="row" style="margin-top:12px;flex-wrap:nowrap"><input type="checkbox" id="n-aperte"><span>Chiunque può iscriversi da solo</span></label>
+    <p class="dim" style="margin:8px 0">Ognuno vede solo i propri giochi e le proprie bustine. Puoi anche creare tu un account: la persona riceve una password provvisoria e al primo accesso ne sceglie una sua.</p>
     <form id="f-nuovo" class="row"><label style="flex:1 1 200px">Nome utente<input id="n-nome" maxlength="30" autocapitalize="none" autocomplete="off" required></label><button class="p" style="align-self:end">Crea account</button></form>
     <p id="n-err" class="bad" role="alert"></p>
     <div id="utenti"></div>
   </div>
 </section>
-<footer class="dim bgg"><a href="https://boardgamegeek.com" rel="noopener"><img src="/powered-by-bgg.png" alt="Powered by BGG" width="800" height="235"></a></footer>
+<footer class="dim"><p style="margin-bottom:12px"><a href="/privacy.html" style="color:inherit">Privacy</a></p><div class="bgg"><a href="https://boardgamegeek.com" rel="noopener"><img src="/powered-by-bgg.png" alt="Powered by BGG" width="800" height="235"></a></div></footer>
 </main>
 
 <style>
