@@ -1,4 +1,4 @@
-# Bustine e giochi
+# Bustine GdT
 
 Sito personale per contare le bustine dei giochi da tavolo: collezione letta da BoardGameGeek, carte imbustate, scorte e piano di acquisto. Gira su Cloudflare Workers con un database D1.
 

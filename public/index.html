@@ -3,28 +3,29 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
-<title>Bustine e giochi</title>
+<title>Bustine GdT</title>
 <meta name="robots" content="noindex">
 <link rel="icon" href="/favicon.ico" sizes="48x48">
 <link rel="icon" href="/icona-192.png" type="image/png" sizes="192x192">
 <link rel="apple-touch-icon" href="/apple-touch-icon.png">
 <link rel="manifest" href="/manifest.webmanifest">
-<meta name="theme-color" content="#2d2368">
+<meta name="theme-color" content="#FFFFFF">
+<link rel="stylesheet" href="/colori.css">
 <style>
 @font-face{font-family:Lexend;src:url(/lexend.woff2) format("woff2");font-weight:100 900;font-display:swap}
-:root{color-scheme:light dark;--bg:light-dark(#fff,#131022);--ink:light-dark(#1d1836,#f1eefb);--dim:light-dark(#5f5978,#aca5c8);--line:light-dark(#e3dff0,#342d52);--soft:light-dark(#f4f2fb,#1f1a34);--top:light-dark(#2d2368,#211a4b);--act:light-dark(#45359c,#bdb0ff);--on:light-dark(#fff,#1d1836);--yel:#ffc53d;--ok:light-dark(#1a7a50,#6fd6a3);--okb:light-dark(#ddf4e8,#173a2b);--bad:light-dark(#b93a14,#ff9d7d);--badb:light-dark(#ffe9e1,#44231a);--yelb:light-dark(#fff1cf,#40330f);--yeli:light-dark(#6e4d00,#ffd778)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
+:root{--bg:var(--sfondo);--ink:var(--testo);--dim:var(--testo-2);--line:var(--bordo);--soft:var(--lilla);--act:var(--prugna)}
+a{color:var(--prugna)}
 *{box-sizing:border-box;min-width:0}
 body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 Lexend,system-ui,sans-serif;overflow-x:clip}
-h1,h2,h3,p{margin:0}h1{font-size:clamp(32px,6vw,44px);line-height:1.05}h2{font-size:24px;line-height:1.2}
+h1,h2,h3,p{margin:0}h1,h2,h3{color:var(--prugna)}h1{font-size:clamp(32px,6vw,44px);line-height:1.05}h2{font-size:24px;line-height:1.2}
 .w{max-width:1100px;margin:auto;padding-inline:16px}
 button,input,select,textarea{font:inherit;color:inherit}
-button{min-height:44px;padding:8px 18px;border:1.5px solid var(--act);border-radius:22px;background:none;color:var(--act);font-weight:500;cursor:pointer}
-button.p{background:var(--act);color:var(--on)}button:disabled{opacity:.45;cursor:default}button:hover:not(:disabled){box-shadow:inset 0 0 0 99px #7f7f7f22}button.l{border:0;padding:8px;text-decoration:underline;text-underline-offset:3px}
-input,select,textarea{min-height:44px;width:100%;padding:8px 12px;border:1.5px solid var(--line);border-radius:12px;background:var(--bg)}input:hover,select:hover,textarea:hover{border-color:var(--dim)}
+button{min-height:44px;padding:8px 18px;border:1.5px solid var(--prugna);border-radius:22px;background:var(--scheda);color:var(--prugna);font-weight:500;cursor:pointer}
+button:hover:not(:disabled){background:var(--lilla)}button.p{background:var(--prugna);color:#fff}button.p:hover:not(:disabled){background:var(--prugna-scuro);border-color:var(--prugna-scuro)}button.a,a.a{background:var(--mandarino);border-color:var(--mandarino);color:var(--prugna-profondo);font-weight:600}button.a:hover:not(:disabled),a.a:hover{background:var(--mandarino-chiaro);border-color:var(--mandarino-chiaro)}button:disabled{opacity:.5;cursor:default}button.l{border:0;background:none;padding:8px;text-decoration:underline;text-underline-offset:3px}
+input,select,textarea{min-height:44px;width:100%;padding:8px 12px;border:1.5px solid var(--bordo-campo);border-radius:12px;background:var(--scheda)}input:hover,select:hover,textarea:hover{border-color:var(--prugna)}
 input[type=checkbox],input[type=radio]{width:22px;height:22px;min-height:0;accent-color:var(--act);margin:0;flex:none}
-:focus-visible{outline:3px solid var(--yel);outline-offset:2px}
-.dim{color:var(--dim)}.bad{color:var(--bad)}.sm{font-size:14px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
+:focus-visible{outline:3px solid var(--focus);outline-offset:2px}
+.dim{color:var(--dim)}.bad{color:var(--errore)}.manca{color:var(--da-imbustare)}.sm{font-size:14px}.row{display:flex;gap:10px;flex-wrap:wrap;align-items:center}
 [hidden]{display:none!important}
 @media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
 details summary{min-height:44px;padding:10px 0;cursor:pointer;color:var(--act);font-weight:500}
@@ -32,22 +33,22 @@ details summary{min-height:44px;padding:10px 0;cursor:pointer;color:var(--act);f
 </head>
 <body>
 <style>
-header{background:var(--top);color:#fff;padding-top:20px}
-header h1{font-weight:700;letter-spacing:-.02em}
-#v-account{color:#fff;padding:12px 0;flex:none}
-#riassunto{margin-top:6px;color:#d8d2f5}
-#avanzamento{height:10px;border-radius:5px;background:#ffffff2b;margin-top:14px;overflow:hidden}#avanzamento i{display:block;height:100%;border-radius:5px;background:var(--yel);transition:width .4s}
-nav{display:flex;gap:4px;margin-top:18px}
-nav a{display:flex;gap:8px;align-items:center;padding:12px 18px;color:#fff;text-decoration:none;font-weight:500;border-radius:14px 14px 0 0}
-nav a[aria-current]{background:var(--bg);color:var(--ink)}
+header{background:var(--scheda);border-bottom:1px solid var(--bordo);padding-top:16px}
+header h1,#ingresso h1{line-height:0;flex:none}header h1 img{width:clamp(176px,22vw,230px);height:auto}
+#v-account{padding:12px 0;flex:none;font-weight:500}
+#riassunto{margin-top:10px;color:var(--testo-2)}
+#avanzamento{height:10px;border-radius:5px;background:var(--non-imbustare-sfondo);margin-top:10px;overflow:hidden}#avanzamento i{display:block;height:100%;border-radius:5px;background:var(--mandarino);transition:width .4s}
+nav{display:flex;gap:6px;margin-block:14px}
+nav a{display:flex;gap:8px;align-items:center;padding:10px 18px;color:var(--testo-2);text-decoration:none;font-weight:500;border-radius:22px}nav a:hover{color:var(--prugna)}
+nav a[aria-current]{background:var(--lilla);color:var(--prugna)}
 nav svg{width:20px;height:20px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round;flex:none}
 main{padding-block:24px 190px}section>*+*{margin-top:18px}
-@media(max-width:700px){header{padding-bottom:18px}
-nav{position:fixed;inset:auto 0 0;z-index:6;margin:0;gap:0;background:var(--bg);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
+@media(max-width:700px){header{padding-bottom:16px}
+nav{position:fixed;inset:auto 0 0;z-index:6;margin:0;gap:0;background:var(--scheda);border-top:1px solid var(--line);padding:6px 6px calc(6px + env(safe-area-inset-bottom,0px))}
 nav a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;color:var(--dim);border-radius:12px}nav a[aria-current]{background:var(--soft);color:var(--act)}}
 </style>
 <header id="testata" hidden><div class="w">
-  <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h1>Bustine e giochi</h1><a id="v-account" href="#account">Account</a></div>
+  <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><h1><img src="/logo.png" alt="Bustine GdT" width="900" height="211"></h1><a id="v-account" href="#account">Account</a></div>
   <p id="riassunto" aria-live="polite">Carico i tuoi dati...</p>
   <div id="avanzamento" aria-hidden="true"><i style="width:0"></i></div>
   <nav aria-label="Sezioni">
@@ -59,13 +60,13 @@ nav a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;color:
   </nav>
 </div></header>
 <style>
-#ingresso{min-height:100vh;background:var(--top);color:#fff;display:grid;place-items:center;padding:24px 16px}
-#ingresso>div{width:min(420px,100%)}#ingresso form{background:var(--bg);color:var(--ink);border-radius:12px;padding:20px;margin-top:20px;display:grid;gap:14px}
-#ingresso .pie{margin-top:16px;font-size:14px;color:#cfe3e4}.bgg a{color:inherit}.bgg img{display:block;width:200px;height:auto;background:#fff;border-radius:8px;padding:4px 8px}.pie .bgg a{display:inline-block;margin-top:10px}footer{padding:24px 0 100px;font-size:14px}
+#ingresso{min-height:100vh;display:grid;place-items:center;padding:24px 16px}#ingresso h1 img{width:min(300px,100%);height:auto}#ingresso>div>p{color:var(--testo-2)}
+#ingresso>div{width:min(420px,100%)}#ingresso form{background:var(--scheda);border:1px solid var(--bordo);border-radius:20px;padding:20px;margin-top:20px;display:grid;gap:14px}
+#ingresso .pie{margin-top:16px;font-size:14px}.bgg a{color:inherit}.bgg img{display:block;width:200px;height:auto;background:#fff;border-radius:8px;padding:4px 8px}.pie .bgg a{display:inline-block;margin-top:10px}footer{padding:24px 0 100px;font-size:14px}
 </style>
 <div id="ingresso" hidden><div>
-  <h1>Bustine e giochi</h1>
-  <p style="margin-top:8px;color:#cfe3e4">Quante bustine servono per i giochi da tavolo che hai, e quante te ne restano.</p>
+  <h1><img src="/logo.png" alt="Bustine GdT" width="900" height="211"></h1>
+  <p style="margin-top:14px">Quante bustine servono per i giochi da tavolo che hai, e quante te ne restano.</p>
   <form id="f-ingresso">
     <h2 id="i-titolo">Entra</h2>
         <label>Nome utente<input id="i-nome" autocomplete="username" autocapitalize="none" spellcheck="false" required></label>
@@ -79,7 +80,7 @@ nav a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;color:
     <button type="button" id="i-altro" hidden></button>
     <button type="button" id="i-perso" class="l">Password dimenticata</button>
   </form>
-  <div id="i-salva" hidden style="background:var(--bg);color:var(--ink);border-radius:12px;padding:20px;margin-top:20px"><h2>Salva il codice di recupero</h2><p style="margin-block:10px">È l'unico modo per rientrare se dimentichi la password: il sito non ha la tua email. Lo vedi solo adesso.</p><input id="i-rec" readonly aria-label="Codice di recupero" style="font-size:16px;text-align:center;font-weight:600"><div class="row" style="margin-top:12px"><button id="i-copia">Copia</button><button class="p" id="i-avanti">L'ho salvato, entra</button></div></div>
+  <div id="i-salva" hidden style="background:var(--scheda);border:1px solid var(--bordo);border-radius:20px;padding:20px;margin-top:20px"><h2>Salva il codice di recupero</h2><p style="margin-block:10px">È l'unico modo per rientrare se dimentichi la password: il sito non ha la tua email. Lo vedi solo adesso.</p><input id="i-rec" readonly aria-label="Codice di recupero" style="font-size:16px;text-align:center;font-weight:600"><div class="row" style="margin-top:12px"><button id="i-copia">Copia</button><button class="p" id="i-avanti">L'ho salvato, entra</button></div></div>
   <p class="pie">Free, non-commercial card sleeve tracker for board games. <a href="/privacy.html" style="color:inherit">Privacy</a> <span class="bgg" style="display:block"><a href="https://boardgamegeek.com" rel="noopener"><img src="/powered-by-bgg.png" alt="Powered by BGG" width="800" height="235"></a></span></p>
 </div></div>
 <main class="w" id="corpo" hidden>
@@ -87,39 +88,39 @@ nav a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;color:
 
 <style>
 .f{display:grid;grid-template-columns:repeat(auto-fit,minmax(150px,1fr));gap:10px}
-.nota{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:var(--yelb);color:var(--yeli);border-radius:14px;padding:12px 16px}.nota>div{flex:1 1 200px}.nota button{flex:none;color:inherit;border-color:currentColor}
+.nota{display:flex;flex-wrap:wrap;gap:12px;align-items:center;justify-content:space-between;background:var(--pesca);color:var(--da-imbustare);border-radius:16px;padding:12px 16px}.nota>div{flex:1 1 200px}.nota button{flex:none;color:inherit;border-color:currentColor;background:none}.nota b{color:inherit}
 .c{display:flex;gap:14px;align-items:center;padding:10px 0}.c>div{flex:1}.g{border-top:1px solid var(--line)}
-.k{flex:none;border:2px solid var(--dim);border-radius:4px;display:block}.k.ok{background:var(--yel);border-color:var(--yel)}
+.k{flex:none;border:2px solid var(--bordo-campo);border-radius:4px;display:block}.k.ok{background:var(--mandarino);border-color:var(--mandarino)}
 #filtro-att{display:flex;gap:10px;align-items:center;flex-wrap:wrap}
-.chip{display:inline-flex;align-items:center;background:var(--act);color:var(--on);border-radius:22px;padding-left:18px;font-weight:500}
-.chip button{border:0;color:inherit;padding:0;width:44px;font-size:18px}
-.vista{display:flex;border:1.5px solid var(--line);border-radius:22px;padding:2px;flex:none}.vista button{border:0;min-height:40px;width:48px;padding:0;color:var(--dim);display:grid;place-items:center}.vista button[aria-pressed=true]{background:var(--soft);color:var(--act)}.vista svg{width:20px;height:20px;fill:currentColor}
+.chip{display:inline-flex;align-items:center;background:var(--lilla);color:var(--prugna);border:1.5px solid var(--prugna);border-radius:22px;padding-left:18px;font-weight:500}
+.chip button{border:0;background:none;color:inherit;padding:0;width:44px;font-size:18px}
+.vista{display:flex;background:var(--scheda);border:1.5px solid var(--line);border-radius:22px;padding:2px;flex:none}.vista button{border:0;min-height:40px;width:48px;padding:0;color:var(--dim);display:grid;place-items:center}.vista button[aria-pressed=true]{background:var(--soft);color:var(--act)}.vista svg{width:20px;height:20px;fill:currentColor}
 .cop{display:grid;place-items:center;background:var(--soft);color:var(--act);overflow:hidden;font-weight:700;border-radius:10px;flex:none}.cop img{width:100%;height:100%;object-fit:cover;display:block}
-.v{position:relative}.v .apri{display:flex;width:100%;border:0;color:var(--ink);text-align:left;font-weight:400}
+.v{position:relative}.v .apri{display:flex;width:100%;border:0;background:none;color:var(--ink);text-align:left;font-weight:400}
 .v .sp{display:grid;place-items:center;width:44px;height:44px;cursor:pointer}
 .v b{font-weight:600;overflow-wrap:anywhere}.v .tx{display:grid;gap:3px;justify-items:start}
-.pill{display:inline-block;border-radius:12px;padding:2px 10px;font-size:13px;font-weight:500;background:var(--soft);color:var(--dim)}.pill.ok{background:var(--okb);color:var(--ok)}.pill.pr{background:var(--yelb);color:var(--yeli)}.pill.ma{background:var(--badb);color:var(--bad)}
+.pill{display:inline-block;border-radius:12px;padding:2px 10px;font-size:13px;font-weight:500;background:var(--non-imbustare-sfondo);color:var(--non-imbustare)}.pill.ok{background:var(--imbustato-sfondo);color:var(--imbustato)}.pill.ma{background:var(--da-imbustare-sfondo);color:var(--da-imbustare)}.pill.pr{background:var(--lilla);color:var(--prugna)}
 .elenco .v{display:flex;align-items:center;border-top:1px solid var(--line)}.elenco .apri{align-items:center;gap:14px;padding:10px 4px;border-radius:12px}.elenco .cop{width:60px;height:60px}.elenco .tx{flex:1}
 .blocchi{display:grid;grid-template-columns:repeat(auto-fill,minmax(158px,1fr));gap:16px}
-.blocchi .apri{flex-direction:column;align-items:stretch;gap:10px;padding:0 0 10px;border-radius:16px;height:100%}.blocchi .cop{aspect-ratio:1;width:100%;border-radius:16px;font-size:40px}
-.blocchi .apri:hover .cop{outline:3px solid var(--yel)}.blocchi .sp{position:absolute;top:6px;left:6px;z-index:1;background:var(--bg);border-radius:12px}.blocchi .tx{padding-inline:4px}
+.blocchi .v{background:var(--scheda);border:1px solid var(--bordo);border-radius:18px;overflow:hidden}.blocchi .apri{flex-direction:column;align-items:stretch;gap:10px;padding:0 0 10px;border-radius:16px;height:100%}.blocchi .cop{aspect-ratio:1;width:100%;border-radius:0;font-size:40px}
+.blocchi .v:hover{border-color:var(--prugna)}.blocchi .apri:focus-visible{outline-offset:-3px}.blocchi .sp{position:absolute;top:6px;left:6px;z-index:1;background:var(--scheda);border-radius:12px}.blocchi .tx{padding-inline:12px}
 #basso{position:fixed;inset:auto 0 0;z-index:5;pointer-events:none;display:flex;flex-direction:column;gap:8px}#basso>*{pointer-events:auto}
 @media(max-width:700px){#basso{bottom:calc(66px + env(safe-area-inset-bottom,0px))}}
 #dock{display:flex;gap:8px;justify-content:flex-end;padding:0 16px 8px;pointer-events:none}
-#dock>div{pointer-events:auto;display:flex;align-items:center;background:var(--bg);border:2px solid var(--act);border-radius:14px;box-shadow:0 4px 14px #0004;max-width:220px}
-#dock button{border:0;padding:0;color:var(--ink);border-radius:12px}#dock .ri{display:flex;align-items:center;gap:8px;padding:3px;min-width:0}#dock .ri span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
+#dock>div{pointer-events:auto;display:flex;align-items:center;background:var(--scheda);border:2px solid var(--prugna);border-radius:14px;max-width:220px}
+#dock button{border:0;background:none;padding:0;color:var(--ink);border-radius:12px}#dock .ri{display:flex;align-items:center;gap:8px;padding:3px;min-width:0}#dock .ri span:last-child{overflow:hidden;text-overflow:ellipsis;white-space:nowrap;font-size:14px}
 #dock .cop{width:42px;height:42px}#dock .ch{width:36px;flex:none;color:var(--dim)}
 @media(max-width:700px){#dock .ri span:last-child{display:none}}
-#barra{background:var(--top);color:#fff;padding:10px 16px}
+#barra{background:var(--prugna);color:#fff;padding:10px 16px}
 #barra .row{justify-content:space-between;max-width:1100px;margin:auto;flex-wrap:nowrap}
-#barra a{background:var(--yel);color:#1d1836;padding:10px 18px;border-radius:22px;font-weight:600;text-decoration:none;flex:none}
+#barra a{padding:10px 18px;border-radius:22px;text-decoration:none;flex:none}
 </style>
 <section id="s-giochi">
   <div class="f">
     <input id="cerca" type="search" placeholder="Cerca un gioco" aria-label="Cerca un gioco">
     <select id="filtro" aria-label="Stato"><option value="">Tutti i giochi</option><option value="da">Da imbustare</option><option value="ora">Imbustabili ora</option><option value="parte">Imbustati in parte</option><option value="ok">Imbustati</option><option value="no">Senza dati</option><option value="scegli">Edizione da scegliere</option><option value="escluse">Con parti che non imbusto</option></select>
     <select id="misura" aria-label="Misura della bustina"><option value="">Tutte le bustine</option></select>
-    <button id="nuovo" class="p">Aggiungi un gioco</button>
+    <button id="nuovo" class="a">Aggiungi un gioco</button>
   </div>
   <div id="filtro-att" role="status" hidden><span class="chip"><span id="filtro-t"></span><button id="filtro-x" aria-label="Togli il filtro per misura">✕</button></span><button id="filtro-riempi" class="l">Riempi il pacchetto</button></div>
   <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><div class="row"><span id="conta" class="dim"></span><button id="sel-tutti" class="l">Seleziona questi</button></div>
@@ -134,7 +135,7 @@ nav a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;color:
 <style>
 .m{display:grid;grid-template-columns:52px minmax(0,1fr) auto;gap:6px 14px;align-items:center;padding:14px 0;border-top:1px solid var(--line)}
 .m .n{font-size:26px;font-weight:700;line-height:1.1;text-align:right}.m .n small{display:block;font-size:14px;font-weight:400}
-.m .k{justify-self:center}.barra{height:8px;background:var(--soft);border-radius:4px;overflow:hidden;margin-top:6px}.barra i{display:block;height:100%;background:var(--yel)}
+.m .k{justify-self:center}.barra{height:8px;background:var(--soft);border-radius:4px;overflow:hidden;margin-top:6px}.barra i{display:block;height:100%;background:var(--mandarino)}
 .m .az{grid-column:2/-1}
 </style>
 <section id="s-piano" hidden>
@@ -147,7 +148,7 @@ nav a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;color:
 </section>
 
 <style>
-#m-conto{background:var(--soft);border-radius:14px;padding:16px}#m-conto .barra{height:12px;background:var(--line);margin-block:8px}#m-conto .barra i.troppo{background:var(--bad)}
+#m-conto{background:var(--soft);border-radius:14px;padding:16px}#m-conto .barra{height:12px;background:var(--line);margin-block:8px}#m-conto .barra i.troppo{background:var(--da-imbustare)}
 #m-conto b.gr{font-size:24px}#m-lista .c label{display:flex;gap:12px;align-items:center;flex:1;padding:4px 0;cursor:pointer}#m-lista .q{font-weight:700;font-size:20px;min-width:52px;text-align:right}
 </style>
 <section id="s-misure" hidden>
@@ -225,28 +226,28 @@ nav a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;color:
 </main>
 
 <style>
-dialog{border:0;border-radius:20px;background:var(--bg);color:var(--ink);width:min(560px,calc(100vw - 24px));padding:22px;max-height:88dvh;overflow:auto;overscroll-behavior:contain}
-dialog::backdrop{background:#0d0924b3}#dlg>*+*{margin-top:14px}
+dialog{border:0;border-radius:22px;background:var(--scheda);color:var(--ink);width:min(560px,calc(100vw - 24px));padding:22px;max-height:88dvh;overflow:auto;overscroll-behavior:contain}
+dialog::backdrop{background:#260e3199}#dlg>*+*{margin-top:14px}
 .r{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 44px;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:12px}.r .nome{grid-column:1/-1}.r button{padding:0}
 .r label{font-size:14px}.r button{align-self:end}
 #gioco{width:min(720px,calc(100vw - 24px));padding:0}#gioco[open]{display:flex;flex-direction:column}
-#g-testa{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:6px 16px;background:var(--top);color:#fff;padding:18px}
-#g-testa .cop{width:104px;height:104px;border-radius:14px;font-size:36px;grid-row:1/3;background:#ffffff22;color:#fff}
-#g-testa h2{align-self:center;overflow-wrap:anywhere;text-wrap:balance}#g-testa .fin{display:flex}#g-testa .fin button{border:0;color:#fff;width:44px;padding:0;font-size:20px}
-#g-testa .ed{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between;font-size:14px}#g-testa .ed button{color:#fff;border-color:#ffffff80;min-height:40px}#g-testa .ed .av{color:var(--yel)}
+#g-testa{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:6px 16px;background:var(--lilla);padding:18px}
+#g-testa .cop{width:104px;height:104px;border-radius:14px;font-size:36px;grid-row:1/3;background:var(--scheda)}
+#g-testa h2{align-self:center;overflow-wrap:anywhere;text-wrap:balance}#g-testa .fin{display:flex}#g-testa .fin button{border:0;background:none;width:44px;padding:0;font-size:20px}
+#g-testa .ed{grid-column:2/-1;display:flex;flex-wrap:wrap;gap:6px 14px;align-items:center;justify-content:space-between;font-size:14px}#g-testa .ed .av{color:var(--da-imbustare)}
 #g-tab{display:flex;gap:4px;overflow-x:auto;padding:12px 18px 0;border-bottom:1px solid var(--line);flex:none}
-#g-tab button{flex:none;border:0;border-bottom:3px solid transparent;border-radius:10px 10px 0 0;color:var(--dim);padding:8px 14px;text-align:left;line-height:1.3}#g-tab button[aria-selected=true]{color:var(--ink);border-color:var(--yel);background:var(--soft)}#g-tab small{display:block;font-weight:400}
+#g-tab button{flex:none;border:0;background:none;border-bottom:3px solid transparent;border-radius:10px 10px 0 0;color:var(--dim);padding:8px 14px;text-align:left;line-height:1.3}#g-tab button[aria-selected=true]{color:var(--ink);border-color:var(--mandarino);background:var(--soft)}#g-tab small{display:block;font-weight:400}
 #g-corpo{padding:18px;overflow:auto;display:grid;gap:18px;flex:1}
 .mis{display:grid;grid-template-columns:150px minmax(0,1fr);gap:20px;align-items:center}
 .mis figure{margin:0;display:grid;place-items:center;height:176px;background:var(--soft);border-radius:16px}
-.bu{position:relative;border:2px solid var(--act);border-radius:5px;background:#ffffff40}.bu i{position:absolute;left:50%;bottom:3px;transform:translateX(-50%);background:var(--yel);border-radius:4px;display:block}
+.bu{position:relative;border:2px solid var(--act);border-radius:5px;background:var(--scheda)}.bu i{position:absolute;left:50%;bottom:3px;transform:translateX(-50%);background:var(--mandarino);border-radius:4px;display:block}
 dl{margin:0;display:grid;gap:10px}dt{font-size:14px;color:var(--dim)}dd{margin:0;font-weight:600;font-size:20px;line-height:1.25}dd small{font-weight:400;font-size:14px;color:var(--dim)}
-.pz{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.pz a{color:var(--act);font-weight:600;padding:11px 4px}.pz.pref{background:var(--yelb);border-radius:12px;border-color:transparent;padding-inline:12px}
+.pz{display:grid;grid-template-columns:minmax(0,1fr) auto auto;gap:4px 10px;align-items:center;padding:12px 0;border-top:1px solid var(--line)}.pz a{color:var(--act);font-weight:600;padding:11px 4px}.pz.pref{background:var(--lilla);border-radius:12px;border-color:transparent;padding-inline:12px}
 #g-piede{display:flex;flex-wrap:wrap;gap:8px;padding:12px 18px;border-top:1px solid var(--line);flex:none;align-items:center}
 @media(max-width:520px){#cerca,#nuovo{grid-column:1/-1}#g-piede{flex-wrap:nowrap;overflow-x:auto}#g-piede>*{flex:none}#g-testa{grid-template-columns:76px minmax(0,1fr) auto;gap:6px 12px;padding:14px}#g-testa .cop{width:76px;height:76px;grid-row:1}#g-testa h2{font-size:20px}#g-testa .ed{grid-column:1/-1}.mis{grid-template-columns:112px minmax(0,1fr);gap:14px}.mis figure{height:150px}dd{font-size:18px}}
-#toast{position:fixed;inset:auto 16px 150px;width:auto;max-width:520px;margin:auto;background:var(--ink);color:var(--bg);border:0;border-radius:16px;padding:10px 10px 10px 18px;gap:12px;align-items:center;justify-content:space-between}#toast:popover-open{display:flex}#toast button{flex:none;color:inherit;border-color:currentColor}
+#toast{position:fixed;inset:auto 16px 150px;width:auto;max-width:520px;margin:auto;background:var(--prugna-profondo);color:#fff;border:0;border-radius:16px;padding:10px 10px 10px 18px;gap:12px;align-items:center;justify-content:space-between}#toast:popover-open{display:flex}#toast button{flex:none;color:inherit;border-color:currentColor;background:none}#toast button:hover{background:var(--prugna)}
 </style>
-<div id="basso"><div id="dock" aria-label="Giochi ridotti a icona" role="group"></div><div id="barra" hidden><div class="row"><span id="barra-t"></span><a href="#piano">Vedi il piano</a></div></div></div>
+<div id="basso"><div id="dock" aria-label="Giochi ridotti a icona" role="group"></div><div id="barra" hidden><div class="row"><span id="barra-t"></span><a class="a" href="#piano">Vedi il piano</a></div></div></div>
 <dialog id="gioco" aria-labelledby="g-t"></dialog>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" popover="manual"><span></span><button>Annulla</button></div>

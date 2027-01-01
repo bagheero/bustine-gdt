@@ -1,0 +1,15 @@
+/* Palette di Bustine GdT: tutti i colori del sito partono da qui. */
+:root {
+  color-scheme: light;
+  /* identità */
+  --prugna: #421B54; --prugna-scuro: #30113F; --prugna-profondo: #260E31; --lilla: #F4ECF8;
+  --mandarino: #FF7029; --mandarino-chiaro: #FF894F; --pesca: #FFF0E6;
+  /* interfaccia */
+  --sfondo: #FBF9FC; --scheda: #FFFFFF; --testo: #271D2B; --testo-2: #675C6D;
+  --bordo: #E6DFE9; --bordo-campo: #887990; --focus: #763A95;
+  /* stati dei giochi */
+  --imbustato: #146447; --imbustato-sfondo: #E3F7EC;
+  --da-imbustare: #964000; --da-imbustare-sfondo: #FFF0E6;
+  --non-imbustare: #595263; --non-imbustare-sfondo: #F0EDF3;
+  --errore: #A32238; --errore-sfondo: #FFE9EC;
+}

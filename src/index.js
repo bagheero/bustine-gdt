@@ -1,4 +1,4 @@
-// Bustine e giochi: server (Cloudflare Worker + D1).
+// Bustine GdT: server (Cloudflare Worker + D1).
 // Segreti da impostare nel pannello Cloudflare: CODICE_SETUP, BGG_TOKEN.
 
 const GIORNO = 864e5;
@@ -159,7 +159,7 @@ export function leggiVersione(d) {
   const i = d?.item || {}, nome = /\(([^()]*(?:\([^()]*\)[^()]*)*)\)\s*$/.exec(String(i.name || ''))?.[1] || i.name;
   return { ...figure(i), nome: breve(typeof i.versionname === 'string' && i.versionname ? i.versionname : nome, 150), anno: /^[1-9]\d{3}$/.test(String(i.yearpublished)) ? String(i.yearpublished) : '', lingua: nomi(i.links?.language), editore: nomi(i.links?.boardgamepublisher) };
 }
-const agente = 'BustineEGiochi/1.0 (personal card sleeve tracker)';
+const agente = 'BustineGdT/1.0 (personal card sleeve tracker)';
 
 async function aggiornaCollezione(env, u) {
   if (!env.BGG_TOKEN) throw new Errore(409, 'token', 'Manca ancora il token di BGG.');
