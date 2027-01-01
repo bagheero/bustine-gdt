@@ -40,7 +40,7 @@ const nomeVer=(g,id)=>ver[id]?.nome||(g.elenco||g.v||[]).find(x=>x[0]===id)?.[1]
 const edVer=(g,id)=>{const x=ver[id],nome=nomeVer(g,id);return {id,nome,lingua:x?.lingua||nome,anno:x?.anno||'',editore:x?.editore||''}};
 const edDi=g=>{const v=scelte[g.id]?.ver;return v?edVer(g,v):g.ed};
 function daBgg(g){
-  const v=versioneDi(g),o={id:String(g.id),nome:g.nome,nota:g.nota||'',carte:g.carte||[],bgg:true,v,elenco:g.v||[],ed:g.ed,img:ver[v.id]?.img||g.img||'',sq:ver[v.id]?.sq||g.sq||''};
+  const v=versioneDi(g),o={id:String(g.id),nome:g.nome,nota:g.nota||'',carte:g.carte||[],bgg:true,v,base:{img:g.img,sq:g.sq},elenco:g.v||[],ed:g.ed,img:ver[v.id]?.img||g.img||'',sq:ver[v.id]?.sq||g.sq||''};
   if(!g.set)return o;
   const s=scelte[o.id],e=risolvi({...g,ed:edDi(g)},s),extra=e.extra.filter(x=>s?.extra?.includes(x.id));
   // Se avevi già imbustato prima di scegliere, si resta sulla prima edizione finché non decidi.
@@ -110,7 +110,7 @@ const nomeSet=(s,base)=>s.nome||(base.length>1?`Edizione ${base.indexOf(s)+1}, s
 const testoEd=e=>e?[e.nome,e.lingua,e.editore,e.anno].filter(Boolean).join(', '):'';
 const copertina=(g,grande)=>{const u=grande?g.img||g.sq:g.sq||g.img;return `<span class="cop" aria-hidden="true">${u?`<img src="${esc(u)}" alt="" loading="lazy" decoding="async" referrerpolicy="no-referrer">`:esc((g.nome.match(/[\p{L}\p{N}]/u)||['?'])[0].toUpperCase())}</span>`};
 async function caricaVersioni(coppie){ // dettagli delle versioni: pochi per volta, poi restano nel database
-  const salta=[];let m,da=coppie.filter(([,v])=>v&&!ver[v]);
+  const salta=[];let m,da=coppie.filter(([,v])=>v&&!ver[v]?.sq);
   if(!da.length)return false;
   do{m=await api('POST','/api/bgg/versioni',{coppie:da,salta});salta.push(...m.falliti);if(m.mancano&&!m.bloccato)await pausa(1000)}while(m.mancano&&!m.bloccato);
   await db.ricarica();return true;
@@ -126,7 +126,7 @@ function scegliEdizione(g){
     <p id="d-err" class="bad" role="alert"></p><div class="row"><button class="p" id="d-ok">Salva</button><button id="d-mano">Inserisco io le carte</button><button class="l" data-x>Annulla</button></div>`);
   const radio=()=>$('dlg').querySelector('[name=d-set]:checked');let aMano=e.come==='scelta';
   $('dlg').querySelectorAll('[name=d-set]').forEach(x=>x.onchange=()=>aMano=true);
-  const vedi=()=>{const v=$('d-ver').value,x=ver[v];$('d-cop').innerHTML=copertina({nome:g.nome,img:x?.img||(v?'':g.img),sq:x?.sq||(v?'':g.sq)},true);$('d-cop').firstElementChild.style.cssText='width:84px;height:84px'};
+  const vedi=()=>{const v=$('d-ver').value,x=ver[v];$('d-cop').innerHTML=copertina({nome:g.nome,img:x?.img||g.base?.img,sq:x?.sq||g.base?.sq},true);$('d-cop').firstElementChild.style.cssText='width:84px;height:84px'};
   if($('d-ver')){vedi();$('d-ver').onchange=async()=>{const v=$('d-ver').value;vedi();if(!v)return;
     try{await caricaVersioni([[g.id,v]])}catch{}
     if(!$('dlg').open||$('d-ver')?.value!==v)return;vedi();
@@ -188,6 +188,7 @@ function disegnaGioco(){
   const g=aperto&&giochi.find(x=>x.id===aperto);if(!g){if($('gioco').open)chiudiGioco();return}
   const e=g.e,ho=scorte(),i=Math.max(0,g.carte.findIndex(c=>c.k===schede[g.id])),c=g.carte[i],da=g.carte.filter(x=>x.valida&&!x.fatto);
   const nv=nomeVer(g,g.v?.id),come={scelta:'scelta da te',bgg:'dalla tua collezione BGG',lingua:'copertina indicativa: conferma la tua edizione'}[g.v?.come]||'';
+  const senzaFoto=g.v?.id&&ver[g.v.id]&&!ver[g.v.id].sq?'BGG non ha la foto di questa edizione: vedi quella del gioco':'';
   const ed=g.man?'Inserito a mano':g.mod?'Carte corrette da te':'';
   const sets=e&&e.base.length>1?(e.set?`Carte: ${nomeSet(e.set,e.base)}${{auto:', abbinate in automatico: controlla',manca:', da confermare',uguali:', uguali in tutte le edizioni'}[e.come]||''}`:'Più edizioni con carte diverse: scegli la tua'):'';
   let corpo;
@@ -203,7 +204,7 @@ function disegnaGioco(){
       <div><h3>Dove comprarle</h3>${pr.map(x=>{const n=x.pezzi?Math.ceil(manca/x.pezzi):0;return `<div class="pz ${x.marca===pref.marca?'pref':''}"><div><b>${esc(x.marca)}</b> ${mis(x.w,x.h)}${x.nome?`<br><span class="sm dim">${esc(x.nome)}</span>`:''}<br><span class="sm dim">${[x.pezzi?'pacchetto da '+x.pezzi:'',n?plur(n,'pacchetto','pacchetti'):'',x.r?`reale ${mis(...x.r)}`:'',x.giusta?'giusta giusta':''].filter(Boolean).join(', ')}</span></div><a href="${esc(x.url||cercaOnline(x))}" target="_blank" rel="noopener noreferrer">${x.url?'Vedi':'Cerca'}</a>${x.mio?`<button data-az="viab" data-b="${esc(x.id)}" aria-label="Elimina ${esc(x.marca)}">✕</button>`:`<button data-az="compra" data-m="${esc(x.marca)}" data-p="${x.pezzi||100}">Comprate</button>`}</div>`}).join('')||'<p class="dim" style="margin-top:8px">Nessuna bustina in catalogo per questa misura.</p>'}<button class="l" data-az="nuovab">Aggiungi un'altra marca o negozio</button></div>`;
   }
   metti('gioco',`<div id="g-testa">${copertina(g,true)}<h2 id="g-t">${esc(g.nome)}</h2><div class="fin"><button data-az="riduci" aria-label="Riduci a icona" title="Riduci a icona">–</button><button data-az="chiudi" aria-label="Chiudi" title="Chiudi">✕</button></div>
-    <div class="ed"><div>${ed?`<b>${ed}</b><br>`:''}${g.man?'':`<b>${esc(nv||'Edizione non indicata')}</b>${ver[g.v?.id]?.anno?' ('+ver[g.v.id].anno+')':''}${come?`<br><span class="${g.v.come==='lingua'?'av':''}">${come}</span>`:''}`}${sets?`<br><span class="${e.come==='uguali'||e.come==='scelta'?'':'av'}">${esc(sets)}</span>`:''}${e?.extra.length?`<br>${num(e.extraMiei.length)} extra su ${num(e.extra.length)}`:''}</div>${g.man?'':'<button data-az="ed">Cambia edizione</button>'}</div></div>
+    <div class="ed"><div>${ed?`<b>${ed}</b><br>`:''}${g.man?'':`<b>${esc(nv||'Edizione non indicata')}</b>${ver[g.v?.id]?.anno?' ('+ver[g.v.id].anno+')':''}${come?`<br><span class="${g.v.come==='lingua'?'av':''}">${senzaFoto&&g.v.come==='lingua'?'edizione indicativa: conferma la tua':come}</span>`:''}${senzaFoto?`<br>${senzaFoto}`:''}`}${sets?`<br><span class="${e.come==='uguali'||e.come==='scelta'?'':'av'}">${esc(sets)}</span>`:''}${e?.extra.length?`<br>${num(e.extraMiei.length)} extra su ${num(e.extra.length)}`:''}</div>${g.man?'':'<button data-az="ed">Cambia edizione</button>'}</div></div>
     ${g.carte.length?`<div id="g-tab" role="tablist" aria-label="Tipi di carte">${g.carte.map((x,n)=>`<button role="tab" id="t-${esc(x.k)}" aria-selected="${n===i}" tabindex="${n===i?0:-1}" aria-controls="g-corpo" data-tab="${esc(x.k)}">${x.fatto?'✓ ':''}${esc(descrivi(x,n))}<small>${x.f?mis(...(NOMI[x.f]?x.f.split('x').map(Number):[x.w,x.h])):'?'}</small></button>`).join('')}</div>`:''}
     <div id="g-corpo" ${g.carte.length?'role="tabpanel"':''} tabindex="-1">${g.nota?`<p class="sm bad">${esc(g.nota)}</p>`:''}${corpo}</div>
     <div id="g-piede">${da.length?`<button data-az="piano" aria-pressed="${sel.has(g.id)}">${sel.has(g.id)?'✓ Nel piano':'Metti nel piano'}</button>`:''}${da.length>1?'<button data-az="tutto">Imbusta tutto</button>':''}${g.carte.length?'<button class="l" data-az="mod">Correggi le carte</button>':''}${g.man?'':`<a style="color:var(--act);padding:10px 8px" href="https://boardgamegeek.com/boardgame/${esc(g.id)}" target="_blank" rel="noopener noreferrer">Scheda BGG</a>`}</div>`);
@@ -464,6 +465,8 @@ const debole=(p,q)=>p.length<10?'La password vuole almeno 10 caratteri.':p!==q?'
 
 function unisci(x){
   const d=x.documenti;ver=x.versioni;
+  // Toglie il cartello "No image available" già salvato: al suo posto si usa la copertina del gioco.
+  for(const o of [...Object.values(ver),...Object.values(x.schede)])for(const k of ['img','sq'])if(/\/pic1657689\./.test(o[k]||''))o[k]='';
   if(x.collezione)d['bgg/collezione']={t:x.collezione.t,g:x.collezione.giochi.map(g=>{
     const m=x.misure[g.id],set=x.edizioni[g.id]||(m?.length?[{id:'0',nome:'',carte:m}]:null),s=x.schede[g.id]||{};
     return {id:g.id,nome:g.nome,ed:g.ed,img:s.img,sq:s.sq,v:s.v,...(set?.length?{set}:{nota:g.nota||'',carte:g.carte||[]})};
@@ -503,7 +506,7 @@ async function copertine(stato){
   const salta=[];let m;
   do{m=await api('POST','/api/bgg/schede',{salta});salta.push(...m.falliti);if(m.mancano&&!m.bloccato){stato(`Leggo copertine ed edizioni: mancano ${plur(m.mancano,'gioco','giochi')}. Lascia aperta la pagina.`);await pausa(1000)}}while(m.mancano&&!m.bloccato);
   await db.ricarica();
-  const coppie=(bgg?.g||[]).map(g=>[String(g.id),versioneDi(g).id]).filter(x=>x[1]&&!ver[x[1]]);
+  const coppie=(bgg?.g||[]).map(g=>[String(g.id),versioneDi(g).id]).filter(x=>x[1]&&!ver[x[1]]?.sq);
   if(coppie.length&&!m.bloccato){stato(`Leggo le copertine di ${plur(coppie.length,'edizione','edizioni')}. Lascia aperta la pagina.`);await caricaVersioni(coppie)}
 }
 function esitoMisure(m,salta){

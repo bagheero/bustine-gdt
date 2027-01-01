@@ -122,7 +122,8 @@ export function leggiSet(dati) {
     carte: s.cardTypes.slice(0, 60).map(c => ({ nome: breve(c.name || 'Carte', 120), n: parseInt(c.quantity, 10) || 0, w: parseFloat(c.width) || 0, h: parseFloat(c.height) || 0, ...(c.quantity_note && { nota: breve(c.quantity_note, 200) }) })),
   }));
 }
-const immagine = u => (/^https:\/\/cf\.geekdo-images\.com\/[^\s"'<>]+$/.test(String(u)) ? String(u) : '');
+// pic1657689 è il cartello "No image available" che BGG usa per le edizioni senza foto.
+const immagine = u => (!/\/pic1657689\./.test(String(u)) && /^https:\/\/cf\.geekdo-images\.com\/[^\s"'<>]+$/.test(String(u)) ? String(u) : '');
 const figure = i => ({ img: immagine(i?.images?.previewthumb) || immagine(i?.imageurl), sq: immagine(i?.images?.square200) || immagine(i?.images?.square) });
 const nomi = l => (Array.isArray(l) ? l : []).map(x => breve(x?.name, 80)).filter(Boolean).join(', ').slice(0, 200);
 export function leggiScheda(d) {
@@ -198,7 +199,8 @@ async function aggiornaVersioni(env, u, coppie, salta) {
   const miei = new Map(c ? JSON.parse(c.giochi).map(g => [g.id, g.ed?.id]) : []);
   const chieste = new Map();
   for (const [g, v] of coppie) if (miei.has(String(g)) && /^\d{1,9}$/.test(String(v))) chieste.set(String(v), String(g));
-  const { results } = await env.DB.prepare('SELECT id FROM versioni WHERE id IN (SELECT value FROM json_each(?))').bind(JSON.stringify([...chieste.keys()])).all();
+  // Le edizioni senza foto si ricontrollano ogni 30 giorni: qualcuno potrebbe averla aggiunta.
+  const { results } = await env.DB.prepare(`SELECT id FROM versioni WHERE id IN (SELECT value FROM json_each(?)) AND (t > ? OR (json_extract(dati, '$.sq') <> '' AND dati NOT LIKE '%/pic1657689.%'))`).bind(JSON.stringify([...chieste.keys()]), Date.now() - 30 * GIORNO).all();
   const fatti = new Set([...results.map(r => r.id), ...salta]);
   let da = [...chieste.keys()].filter(v => !fatti.has(v));
   const gruppo = da.slice(0, PER_GIRO * 3);
