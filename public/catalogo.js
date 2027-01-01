@@ -65,13 +65,18 @@ export const MARCHE = [...new Set(PRODOTTI.map(x => x.marca))];
 
 const lati = (w, h) => [Math.min(w, h), Math.max(w, h)];
 
+// Le bustine reali sono 2-4 mm più grandi della misura scritta: si accetta una carta più larga di 0,5 mm
+// o più alta di 1 mm (per esempio 63,5 x 88,8 nella 63,5 x 88). A parità vince la bustina in cui la carta sta comoda.
+const entra = (dx, dy) => dx >= -.5 && dy >= -1 && dx <= 3 && dy <= 4;
+const scarto = (dx, dy) => [dx, dy].reduce((t, d) => t + (d < 0 ? -3 * d : d), 0);
+
 // Misura di bustina per una carta, come "57.5x89"; se nessuna va bene resta la misura della carta.
 export function formato(w, h) {
   const [a, b] = lati(w, h);
   if (!(a > 0)) return '';
   const f = FORMATI.map(([, x, y]) => ({ k: x + 'x' + y, dx: x - a, dy: y - b }))
-    .filter(f => f.dx >= -.5 && f.dy >= -.5 && f.dx <= 3 && f.dy <= 4)
-    .sort((p, q) => Math.abs(p.dx) + Math.abs(p.dy) - Math.abs(q.dx) - Math.abs(q.dy))[0];
+    .filter(f => entra(f.dx, f.dy))
+    .sort((p, q) => scarto(p.dx, p.dy) - scarto(q.dx, q.dy))[0];
   return f ? f.k : a + 'x' + b;
 }
 
@@ -79,10 +84,10 @@ export function formato(w, h) {
 // oppure se la misura reale lascia almeno 1 mm.
 export function adatta(x, w, h) {
   const [a, b] = lati(w, h), [pw, ph] = lati(x.w, x.h), dx = pw - a, dy = ph - b;
-  const scritta = dx >= -.5 && dy >= -.5 && dx <= 3 && dy <= 4;
+  const scritta = entra(dx, dy);
   const [rw, rh] = x.r ? lati(...x.r) : [0, 0];
   const reale = !!x.r && rw - a >= 1 && rh - b >= 1 && rw - a <= 5 && rh - b <= 7;
-  return scritta || reale ? { scarto: Math.abs(dx) + Math.abs(dy), giusta: dx < 0 || dy < 0 } : null;
+  return scritta || reale ? { scarto: scarto(dx, dy), giusta: dx < 0 || dy < 0 } : null;
 }
 
 // Il prodotto più vicino di ogni marca, con la marca preferita e quelli aggiunti a mano in testa.

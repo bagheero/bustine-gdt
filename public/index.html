@@ -53,7 +53,7 @@ nav a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;color:
   <div id="avanzamento" aria-hidden="true"><i style="width:0"></i></div>
   <nav aria-label="Sezioni">
     <a href="#giochi"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="3" y="3" width="8" height="8" rx="2"/><rect x="13" y="3" width="8" height="8" rx="2"/><rect x="3" y="13" width="8" height="8" rx="2"/><rect x="13" y="13" width="8" height="8" rx="2"/></svg>Giochi</a>
-    <a href="#piano"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 6l2 2 3-4M3 17l2 2 3-4M12 6h9M12 17h9"/></svg>Piano</a>
+    <a href="#acquisti"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 4h2l2.5 11h10l2-8H6.2"/><circle cx="9" cy="19.5" r="1.4"/><circle cx="16" cy="19.5" r="1.4"/></svg>Acquisti<span id="n-lista" hidden></span></a>
     <a href="#misure"><svg viewBox="0 0 24 24" aria-hidden="true"><rect x="5" y="2" width="14" height="20" rx="3"/><path d="M9 7h6M9 11h6"/></svg>Misure</a>
     <a href="#scorte"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 8l9-5 9 5-9 5zM3 12l9 5 9-5M3 16l9 5 9-5"/></svg>Scorte</a>
     <a href="#importa"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M4 12a8 8 0 0 1 14-5l2 2M20 12a8 8 0 0 1-14 5l-2-2M20 4v5h-5M4 20v-5h5"/></svg>BGG</a>
@@ -113,7 +113,13 @@ nav a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;color:
 @media(max-width:700px){#dock .ri span:last-child{display:none}}
 #barra{background:var(--prugna);color:#fff;padding:10px 16px}
 #barra .row{justify-content:space-between;max-width:1100px;margin:auto;flex-wrap:nowrap}
-#barra a{padding:10px 18px;border-radius:22px;text-decoration:none;flex:none}
+#barra button{flex:none}#b-via{background:none;border:0;color:#fff;width:44px;padding:0}#b-via:hover:not(:disabled){background:var(--prugna-scuro)}
+.ca{flex:none;position:relative;width:44px;height:44px;padding:0;display:grid;place-items:center;border-radius:14px;border-color:var(--bordo)}.ca svg{width:22px;height:22px;fill:none;stroke:currentColor;stroke-width:2;stroke-linecap:round;stroke-linejoin:round}.ca.tutto{background:var(--prugna);color:#fff;border-color:var(--prugna)}.ca i{position:absolute;top:-6px;right:-6px;min-width:20px;height:20px;border-radius:10px;background:var(--mandarino);color:var(--prugna-profondo);font:600 12px/20px Lexend,sans-serif}
+.blocchi .ca{position:absolute;top:6px;right:6px}.blocchi .ca i{top:-3px;right:-3px}
+.sc{background:var(--scheda);border:1px solid var(--bordo);border-radius:18px;padding:6px 16px 16px;margin-top:12px}.sc .m{border:0}.sc .nm{display:block;padding:4px 0;min-height:32px;text-align:left}.sc .x{width:44px;padding:0;border:0;background:none;color:var(--testo-2)}.sc .row{margin-top:10px}#p-vuota{padding-top:16px}#p-vuota>*+*{margin-top:10px}#p-misure h3{margin-top:18px}
+.btn{display:inline-flex;align-items:center;min-height:44px;padding:8px 18px;border:1.5px solid var(--prugna);border-radius:22px;text-decoration:none;font-weight:500}
+.az-l{display:grid;gap:8px}.az-l button{display:grid;gap:2px;text-align:left;border-radius:14px;padding:10px 16px}.az-l .sm{font-weight:400;color:var(--testo-2)}
+#n-lista{background:var(--mandarino);color:var(--prugna-profondo);border-radius:10px;min-width:20px;padding:0 6px;font:600 12px/20px Lexend,sans-serif;text-align:center}@media(max-width:700px){nav a{position:relative}#n-lista{position:absolute;top:2px;left:calc(50% + 8px)}}
 </style>
 <section id="s-giochi">
   <div class="f">
@@ -123,7 +129,7 @@ nav a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;color:
     <button id="nuovo" class="a">Aggiungi un gioco</button>
   </div>
   <div id="filtro-att" role="status" hidden><span class="chip"><span id="filtro-t"></span><button id="filtro-x" aria-label="Togli il filtro per misura">✕</button></span><button id="filtro-riempi" class="l">Riempi il pacchetto</button></div>
-  <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><div class="row"><span id="conta" class="dim"></span><button id="sel-tutti" class="l">Seleziona questi</button></div>
+  <div class="row" style="justify-content:space-between;flex-wrap:nowrap"><div class="row"><span id="conta" class="dim"></span><button id="sel-tutti" class="l">Seleziona tutti</button></div>
     <div class="vista" role="group" aria-label="Visualizzazione"><button id="v-elenco" aria-label="Elenco"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 5h4v4H3zM9 6h12v2H9zM3 15h4v4H3zM9 16h12v2H9z"/></svg></button><button id="v-blocchi" aria-label="Blocchi"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M3 3h8v8H3zM13 3h8v8h-8zM3 13h8v8H3zM13 13h8v8h-8z"/></svg></button></div></div>
   <button id="tutta-misura" hidden></button>
   <div id="da-scegliere" class="nota" hidden><div></div><button>Scegli</button></div>
@@ -138,13 +144,12 @@ nav a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;color:
 .m .k{justify-self:center}.barra{height:8px;background:var(--soft);border-radius:4px;overflow:hidden;margin-top:6px}.barra i{display:block;height:100%;background:var(--mandarino)}
 .m .az{grid-column:2/-1}
 </style>
-<section id="s-piano" hidden>
-  <h2>Cosa serve per i giochi scelti</h2>
-  <div class="row"><label for="pacco">Bustine per pacchetto</label><input id="pacco" type="number" inputmode="numeric" min="1" value="100" style="width:100px"></div>
+<section id="s-acquisti" hidden>
+  <h2>Lista degli acquisti</h2>
+  <p id="p-tot" aria-live="polite" style="font-size:18px;font-weight:500"></p>
+  <div id="p-vuota" class="sc"><h3>La lista è vuota</h3><p>Aggiungi i giochi che vuoi imbustare. Il sito calcola quali bustine comprare e quanti pacchetti.</p><p>Nella sezione Giochi, premi il carrello accanto a un gioco.</p><button class="a" id="p-vai">Vai ai giochi</button></div>
   <div id="p-misure"></div>
-  <div class="row"><button id="copia" class="p">Copia lista della spesa</button><button id="svuota" class="l">Svuota la selezione</button></div>
-  <h2>Giochi scelti</h2>
-  <div id="p-giochi"></div>
+  <div id="p-azioni" class="row"><label class="row" for="pacco">Bustine per pacchetto <input id="pacco" type="number" inputmode="numeric" min="1" value="100" style="width:90px"></label><button id="copia">Copia la lista</button><button id="svuota" class="l">Svuota la lista</button></div>
 </section>
 
 <style>
@@ -162,7 +167,7 @@ nav a{flex:1;flex-direction:column;gap:2px;padding:6px 2px;font-size:13px;color:
   <div id="m-conto" aria-live="polite"></div>
   <div class="row"><button class="p" id="m-riempi">Riempi al meglio</button><button id="m-vuota" class="l">Togli le spunte</button></div>
   <div id="m-lista"></div>
-  <div class="row"><button id="m-piano">Metti nel piano</button><button id="m-acquisto">Registra l'acquisto</button><button id="m-imbusta">Imbusta queste carte</button></div>
+  <div class="row"><button id="m-piano">Aggiungi alla lista acquisti</button><button id="m-acquisto">Registra l'acquisto</button><button id="m-imbusta">Imbusta queste carte</button></div>
   <div id="m-altri"></div>
 </section>
 
@@ -230,7 +235,7 @@ dialog{border:0;border-radius:22px;background:var(--scheda);color:var(--ink);wid
 dialog::backdrop{background:#260e3199}#dlg>*+*{margin-top:14px}
 .r{display:grid;grid-template-columns:repeat(3,minmax(0,1fr)) 44px;gap:8px;padding-bottom:12px;border-bottom:1px solid var(--line);margin-bottom:12px}.r .nome{grid-column:1/-1}.r button{padding:0}
 .r label{font-size:14px}.r button{align-self:end}
-#gioco{width:min(720px,calc(100vw - 24px));padding:0}#gioco[open]{display:flex;flex-direction:column}
+#gioco{width:min(720px,calc(100vw - 24px));padding:0}#gioco[open]{display:flex;flex-direction:column}#g-int{display:contents}
 #g-testa{display:grid;grid-template-columns:104px minmax(0,1fr) auto;gap:6px 16px;background:var(--lilla);padding:18px}
 #g-testa .cop{width:104px;height:104px;border-radius:14px;font-size:36px;grid-row:1/3;background:var(--scheda)}
 #g-testa h2{align-self:center;overflow-wrap:anywhere;text-wrap:balance}#g-testa .fin{display:flex}#g-testa .fin button{border:0;background:none;width:44px;padding:0;font-size:20px}
@@ -247,8 +252,8 @@ dl{margin:0;display:grid;gap:10px}dt{font-size:14px;color:var(--dim)}dd{margin:0
 @media(max-width:520px){#cerca,#nuovo{grid-column:1/-1}#g-piede{flex-wrap:nowrap;overflow-x:auto}#g-piede>*{flex:none}#g-testa{grid-template-columns:76px minmax(0,1fr) auto;gap:6px 12px;padding:14px}#g-testa .cop{width:76px;height:76px;grid-row:1}#g-testa h2{font-size:20px}#g-testa .ed{grid-column:1/-1}.mis{grid-template-columns:112px minmax(0,1fr);gap:14px}.mis figure{height:150px}dd{font-size:18px}}
 #toast{position:fixed;inset:auto 16px 150px;width:auto;max-width:520px;margin:auto;background:var(--prugna-profondo);color:#fff;border:0;border-radius:16px;padding:10px 10px 10px 18px;gap:12px;align-items:center;justify-content:space-between}#toast:popover-open{display:flex}#toast button{flex:none;color:inherit;border-color:currentColor;background:none}#toast button:hover{background:var(--prugna)}
 </style>
-<div id="basso"><div id="dock" aria-label="Giochi ridotti a icona" role="group"></div><div id="barra" hidden><div class="row"><span id="barra-t"></span><a class="a" href="#piano">Vedi il piano</a></div></div></div>
-<dialog id="gioco" aria-labelledby="g-t"></dialog>
+<div id="basso"><div id="dock" aria-label="Giochi ridotti a icona" role="group"></div><div id="barra" hidden><div class="row"><button id="b-via" aria-label="Annulla la selezione">✕</button><span id="barra-t" style="flex:1"></span><button id="b-azioni" class="a">Azioni</button></div></div></div>
+<dialog id="gioco" aria-labelledby="g-t"><div id="g-int"></div></dialog>
 <dialog id="dlg"></dialog>
 <div id="toast" role="status" popover="manual"><span></span><button>Annulla</button></div>
 

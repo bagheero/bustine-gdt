@@ -113,6 +113,7 @@ async function iscrizioni(env) { // aperte | chiuse | piene
   return i.results[0]?.valore === 'chiuse' ? 'chiuse' : n.results[0].n >= MAX_UTENTI ? 'piene' : 'aperte';
 }
 const RISERVATI = new Set(['admin', 'administrator', 'amministratore', 'amministrazione', 'bgg', 'boardgamegeek', 'supporto', 'support', 'root', 'sistema']);
+const PERCORSO = /^(mie|uso|acquisti|piano|scelte|bustine)\/[A-Za-z0-9_-]{1,80}$/;
 const pubblico = u => ({ nome: u.nome, admin: !!u.admin, provvisoria: !!u.provvisoria, bgg: u.bgg });
 
 /* ---------- BGG ---------- */
@@ -412,9 +413,21 @@ async function gestisci(req, env, url) {
   }
 
   if (via === 'GET /api/dati') return new Response(await tuttiIDati(env, u), { headers: { 'content-type': 'application/json; charset=utf-8', 'cache-control': 'no-store' } });
+  if (via === 'PUT /api/documenti') { // più documenti in una volta, per le azioni su molti giochi
+    const l = (await corpo(req)).docs;
+    if (!Array.isArray(l) || !l.length || l.length > 300 || !l.every(x => PERCORSO.test(x?.p) && (x.v === null || (typeof x.v === 'object' && !Array.isArray(x.v) && JSON.stringify(x.v).length <= 60000)))) throw new Errore(400, 'formato', 'Dati non validi.');
+    const metti = l.filter(x => x.v), via = l.filter(x => !x.v).map(x => x.p);
+    const n = await env.DB.prepare('SELECT COUNT(*) AS n FROM documenti WHERE utente = ?').bind(u.id).first();
+    if (metti.length && n.n + metti.length > 6000) throw new Errore(409, 'pieno', 'Archivio pieno.');
+    await env.DB.batch([
+      env.DB.prepare("INSERT INTO documenti (utente, percorso, corpo) SELECT ?1, json_extract(value, '$.p'), json_extract(value, '$.v') FROM json_each(?2) WHERE true ON CONFLICT(utente, percorso) DO UPDATE SET corpo = excluded.corpo").bind(u.id, JSON.stringify(metti)),
+      env.DB.prepare('DELETE FROM documenti WHERE utente = ? AND percorso IN (SELECT value FROM json_each(?))').bind(u.id, JSON.stringify(via)),
+    ]);
+    return json({ ok: true });
+  }
   if (url.pathname === '/api/documento') {
     const p = url.searchParams.get('p') || '';
-    if (!/^(mie|uso|acquisti|piano|scelte|bustine)\/[A-Za-z0-9_-]{1,80}$/.test(p)) throw new Errore(400, 'percorso', 'Percorso non valido.');
+    if (!PERCORSO.test(p)) throw new Errore(400, 'percorso', 'Percorso non valido.');
     if (req.method === 'PUT') {
       const testo = JSON.stringify(await corpo(req));
       if (testo.length > 60000) throw new Errore(413, 'grande', 'Troppi dati.');
